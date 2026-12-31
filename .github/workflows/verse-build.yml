@@ -33,6 +33,7 @@ jobs:
   build_arm64:
     name: Build arm64 FOSS (${{ github.event.inputs.variant || 'release' }})
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       VARIANT: ${{ github.event.inputs.variant || 'release' }}
     steps:
@@ -103,9 +104,22 @@ jobs:
           free -h
           ram_mb=$(free -m | awk '/^Mem:/ {print $2}')
           swap_mb=$(free -m | awk '/^Swap:/ {print $2}')
-          gradle_args=()
-          if [ "$ram_mb" -lt 12000 ]; then
-            echo "Private/7GB-class runner detected (${ram_mb} MB RAM, ${swap_mb} MB swap): using single-JVM heap."
+          if [ "$VARIANT" = "fast" ]; then
+            ./gradlew :app:assembleArm64FossFast --no-daemon \
+              -Dorg.gradle.jvmargs="-Xmx6144m -XX:+UseG1GC" \
+              --no-configuration-cache --console=plain --warning-mode summary
+          elif [ "$ram_mb" -ge 12000 ]; then
+            echo "Public/16GB-class runner detected (${ram_mb} MB RAM): running 2-stage --no-daemon build."
+            echo "=== Stage 1: Compile Kotlin & CMake/NDK ==="
+            ./gradlew :app:compileArm64FossReleaseKotlin :app:externalNativeBuildArm64FossRelease --no-daemon \
+              -Dorg.gradle.jvmargs="-Xmx6144m -Dkotlin.daemon.jvm.options=-Xmx4096m -XX:+UseG1GC" \
+              --no-configuration-cache --console=plain --warning-mode summary
+            echo "=== Stage 2: R8 Minification & APK Packaging ==="
+            ./gradlew :app:assembleArm64FossRelease --no-daemon \
+              -Dorg.gradle.jvmargs="-Xmx8192m -XX:+UseG1GC" \
+              --no-configuration-cache --console=plain --warning-mode summary
+          else
+            echo "7GB-class runner detected (${ram_mb} MB RAM, ${swap_mb} MB swap): enabling swap + 2-stage --no-daemon build."
             if [ "$swap_mb" -lt 6000 ]; then
               sudo fallocate -l 4G /verse_swapfile || sudo dd if=/dev/zero of=/verse_swapfile bs=1M count=4096 status=none
               sudo chmod 600 /verse_swapfile
@@ -113,22 +127,16 @@ jobs:
               sudo swapon /verse_swapfile
               free -h
             fi
-            gradle_args=(
-              "-Dorg.gradle.jvmargs=-Xmx4608m -XX:+UseParallelGC"
-              "-Dkotlin.compiler.execution.strategy=in-process"
-              "--max-workers=2"
-            )
-          else
-            gradle_args=(
-              "-Dorg.gradle.jvmargs=-Xmx6144m -Dkotlin.daemon.jvm.options=-Xmx5120m -XX:+UseParallelGC"
-            )
+            echo "=== Stage 1: Compile Kotlin & CMake/NDK ==="
+            ./gradlew :app:compileArm64FossReleaseKotlin :app:externalNativeBuildArm64FossRelease --no-daemon \
+              -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseG1GC" \
+              -Dkotlin.compiler.execution.strategy=in-process \
+              --max-workers=2 --no-configuration-cache --console=plain --warning-mode summary
+            echo "=== Stage 2: R8 Minification & APK Packaging ==="
+            ./gradlew :app:assembleArm64FossRelease --no-daemon \
+              -Dorg.gradle.jvmargs="-Xmx5120m -XX:+UseG1GC" \
+              --max-workers=2 --no-configuration-cache --console=plain --warning-mode summary
           fi
-          if [ "$VARIANT" = "fast" ]; then
-            task=":app:assembleArm64FossFast"
-          else
-            task=":app:assembleArm64FossRelease"
-          fi
-          ./gradlew "$task" "${gradle_args[@]}" --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Verify APK signature & prepare output
         run: |
