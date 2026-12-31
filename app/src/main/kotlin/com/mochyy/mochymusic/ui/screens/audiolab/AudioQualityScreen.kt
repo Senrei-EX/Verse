@@ -89,7 +89,7 @@ fun AudioQualityScreen(
 ) {
     var query by remember { mutableStateOf("") }
     val (studioOnly, setStudioOnly) = rememberPreference(StudioForVideosKey, defaultValue = false)
-    val (fastStartUpgrade, setFastStartUpgrade) = rememberPreference(FastStartUpgradeKey, defaultValue = true)
+    val (fastStartUpgrade, setFastStartUpgrade) = rememberPreference(FastStartUpgradeKey, defaultValue = false)
     val (providerWait, setProviderWait) = rememberPreference(ProviderWaitKey, defaultValue = ProviderWaitDefaultSeconds)
 
     val entries by modules.entries.collectAsState()

@@ -636,7 +636,7 @@ class MusicService :
     // "studio version for music videos": a music video plays its song's studio upload when there is one
     @Volatile private var studioForVideos = false
     // fast start: youtube starts a song at once while a lossless provider ahead of it is asked, and the lossless copy is faded in once it's loaded
-    @Volatile private var fastStartUpgrade = true
+    @Volatile private var fastStartUpgrade = false
     private val qualityUpgrader by lazy { QualityUpgradeDirector({ scope }, QualityUpgradeHost()) }
     /** the note the player shows while a song moves over to its better copy */
     val qualityUpgrade: StateFlow<QualityUpgradeNotice?> get() = qualityUpgrader.notice
@@ -1665,7 +1665,7 @@ class MusicService :
             .collect(scope) { seconds -> com.mochyy.mochymusic.modules.ProviderWait.ms = seconds * 1000L }
 
         dataStore.data
-            .map { it[FastStartUpgradeKey] ?: true }
+            .map { it[FastStartUpgradeKey] ?: false }
             .distinctUntilChanged()
             .collect(scope) { enabled ->
                 val changed = fastStartUpgrade != enabled
@@ -6174,11 +6174,16 @@ class MusicService :
         val uri = mediaItem.localConfiguration?.uri
         val saved = database.song(mediaId).first()?.song
         var local = mediaId.startsWith("LOCAL_") || saved?.isLocal == true
+        val isExportedDownload = !mediaId.startsWith("LOCAL_") && saved?.isLocal == true
         val file = localPlaybackUri(saved?.localUri?.takeIf { local }, uri?.toString())
         if (file != null) {
             if (isLocalUriReadable(file)) {
                 forgetModuleFacts(mediaId)
-                notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label)))
+                notePlayingFrom(
+                    mediaId,
+                    if (isExportedDownload) PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label))
+                    else PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label)),
+                )
                 // announced as "Playing from this device"
                 return com.mochyy.mochymusic.playback.custom.CustomStreamResult(
                     streamUrl = file,
@@ -6192,7 +6197,11 @@ class MusicService :
                 local = false
             } else {
                 forgetModuleFacts(mediaId)
-                notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label)))
+                notePlayingFrom(
+                    mediaId,
+                    if (isExportedDownload) PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label))
+                    else PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label)),
+                )
                 return com.mochyy.mochymusic.playback.custom.CustomStreamResult(
                     streamUrl = file,
                     source = getString(R.string.s3_playing_from_this_device),
@@ -6235,10 +6244,23 @@ class MusicService :
     // the first provider in the order that is on, hasn't failed on this song and has it, null hands it to the backend and none left throws
     private suspend fun routeStream(mediaId: String): com.mochyy.mochymusic.playback.custom.CustomStreamResult? {
         // offline no provider is asked, the song plays if cached and is skipped if not
-        if (com.mochyy.mochymusic.utils.OfflineMode.isOn) return null
+        if (com.mochyy.mochymusic.utils.OfflineMode.isOn) {
+            when {
+                isFullyDownloaded(mediaId) -> notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label)))
+                isFullyCached(mediaId) -> notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label)))
+            }
+            return null
+        }
         // streaming unplugged in app manager: a song kept on the phone still plays from its copy, anything else is skipped with the reason
         if (!mediaId.startsWith("LOCAL_") && !com.mochyy.mochymusic.modules.graph.AppRoutes.isLive(com.mochyy.mochymusic.modules.graph.Slot.Stream)) {
-            if (isFullyDownloaded(mediaId) || isFullyCached(mediaId)) return null
+            if (isFullyDownloaded(mediaId)) {
+                notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label)))
+                return null
+            }
+            if (isFullyCached(mediaId)) {
+                notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label)))
+                return null
+            }
             throw com.mochyy.mochymusic.playback.custom.NoProviderException(getString(R.string.s3_no_streaming_unplugged))
         }
         forcedRoutes[mediaId]?.let { forced ->
@@ -6262,7 +6284,10 @@ class MusicService :
             return moduleStream(mediaId, route.module, route.stream)
         }
         // imported files are never looked for online unless explicitly forced by the user
-        if (mediaId.startsWith("LOCAL_")) return null
+        if (mediaId.startsWith("LOCAL_")) {
+            notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label)))
+            return null
+        }
         val skip = recentFailures(mediaId)
         // a fresh lookup: a notice from one that never got to play no longer holds
         if (skip.isEmpty()) decoderNotices.remove(mediaId)
@@ -6741,6 +6766,21 @@ class MusicService :
         )
         length > 0 && downloadCache.isCached(mediaId, 0, length)
     }.getOrDefault(false)
+
+    /** Fallback provider info when StreamInfoSheet opens before the stream resolver populates [playingFrom] (e.g. offline/cached or restored queue). */
+    internal suspend fun offlinePlayingFrom(mediaId: String, localUri: String?): PlayingFrom? {
+        val saved = runCatching { database.song(mediaId).first()?.song }.getOrNull()
+        val hasLocalFile = !localUri.isNullOrBlank() || !saved?.localUri.isNullOrBlank() || saved?.isLocal == true
+        return when {
+            !mediaId.startsWith("LOCAL_") && hasLocalFile ->
+                PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label))
+            isFullyDownloaded(mediaId) ->
+                PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label))
+            mediaId.startsWith("LOCAL_") || hasLocalFile || isFullyCached(mediaId) ->
+                PlayingFrom(PlayingFrom.Device, getString(R.string.s3_playing_from_this_device_label))
+            else -> null
+        }
+    }
 
     // what the pause, play and skip fades need from the service
     private inner class TransportHost : TransportTransitions.Host {

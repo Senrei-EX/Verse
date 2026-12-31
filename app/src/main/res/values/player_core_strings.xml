@@ -94,6 +94,7 @@
     <string name="pc_force_now_playing">Now playing from %1$s</string>
     <string name="pc_force_playing_here">Playing from here now</string>
     <string name="pc_force_tap_here">Tap to play from here</string>
+    <string name="pc_force_no_providers">No source providers are available right now.</string>
     <string name="pc_info_nerds">STATS FOR NERDS</string>
     <string name="pc_info_provider">Provider</string>
     <string name="pc_info_format_about">Format &amp; about</string>

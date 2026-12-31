@@ -15,6 +15,11 @@
     <string name="module_allow_host">Allow access to %1$s?</string>
     <string name="module_allow_host_detail">%1$s could send your searches, song details and module settings to %2$s. Only allow a website you recognize. You can turn this off here later.</string>
     <string name="module_approve_host">Allow this website</string>
+    <string name="module_allow_all_https">Allow all external HTTPS hosts</string>
+    <string name="module_allow_all_https_hint">For sources streaming from rotating CDN domains (Tidal, Qobuz, Deezer). Local network stays blocked.</string>
+    <string name="module_allow_all_https_title">Allow all HTTPS websites for %1$s?</string>
+    <string name="module_allow_all_https_detail">%1$s will be allowed to load audio streams and artwork from any public HTTPS domain. Local network, localhost, and Verse secrets remain blocked. You can turn this off here anytime.</string>
+    <string name="module_allow_all_https_confirm">Allow HTTPS hosts</string>
     <string name="module_script_isolated">Runs in an isolated Android process. Access to Verse files and native libraries is blocked.</string>
     <string name="module_script_cert">Author certificate\n%1$s</string>
     <string name="module_no_network">No websites approved. You can review blocked HTTPS requests on the module page.</string>

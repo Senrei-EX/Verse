@@ -59,7 +59,9 @@ internal fun ProviderDetails(entry: ModuleEntry) {
     var expanded by remember(entry.module) { mutableStateOf(false) }
     val overlay = com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState.current
     var permissions by remember(entry.module) { mutableStateOf(ModuleTraffic.hosts(entry.id)) }
+    var allowAllHttps by remember(entry.module) { mutableStateOf(ModuleTraffic.allowsAllHttps(entry.id)) }
     val policyKey = remember(entry.module) { ModuleTraffic.policyKey(entry.id) }
+    val isRestricted = remember(entry.module) { ModuleTraffic.restricted(entry.id) }
     fun askToAllow(host: String) {
         var sheet: com.mochyy.mochymusic.ui.component.PopupSheetHandle? = null
         sheet = overlay.showWithHandle {
@@ -83,10 +85,35 @@ internal fun ProviderDetails(entry: ModuleEntry) {
             }
         }
     }
+    fun askToAllowAllHttps() {
+        var sheet: com.mochyy.mochymusic.ui.component.PopupSheetHandle? = null
+        sheet = overlay.showWithHandle {
+            ModuleSheetBody(onGoBack = { sheet?.dismiss() }) {
+                WarningHeader(stringResource(R.string.module_allow_all_https_title, entry.module.info.name))
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    stringResource(R.string.module_allow_all_https_detail, entry.module.info.name),
+                    color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(24.dp))
+                com.mochyy.mochymusic.ui.component.SheetPillButton(
+                    text = stringResource(R.string.module_allow_all_https_confirm),
+                    onClick = {
+                        ModuleTraffic.setAllowAllHttps(entry.id, true, policyKey)
+                        allowAllHttps = true
+                        (entry.module as? WebModule)?.signOut()
+                        sheet?.dismiss()
+                    },
+                )
+            }
+        }
+    }
     Column(Modifier.padding(vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
         .background(Color.White.copy(alpha = 0.08f)).clickable {
             expanded = !expanded
             permissions = ModuleTraffic.hosts(entry.id)
+            allowAllHttps = ModuleTraffic.allowsAllHttps(entry.id)
         }.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.module_traffic), fontWeight = FontWeight.SemiBold, color = Color.White,
@@ -97,9 +124,26 @@ internal fun ProviderDetails(entry: ModuleEntry) {
         Text(if (hosts.isEmpty()) stringResource(R.string.module_traffic_empty)
             else hosts.take(if (expanded) 8 else 1).joinToString("\n"),
             fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f))
-        if (expanded && permissions.isNotEmpty()) {
+        if (expanded && (permissions.isNotEmpty() || isRestricted)) {
             Text(stringResource(R.string.module_network_permissions), color = Color.White,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+            if (isRestricted) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(stringResource(R.string.module_allow_all_https), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.module_allow_all_https_hint), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, lineHeight = 16.sp)
+                    }
+                    com.mochyy.mochymusic.ui.component.AppSwitch(checked = allowAllHttps, onCheckedChange = { on ->
+                        if (on) askToAllowAllHttps() else {
+                            ModuleTraffic.setAllowAllHttps(entry.id, false, policyKey)
+                            allowAllHttps = false
+                        }
+                    })
+                }
+            }
             permissions.forEach { (host, allowed) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(host, modifier = Modifier.weight(1f), color = Color.White, fontSize = 14.sp)

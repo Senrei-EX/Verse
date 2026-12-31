@@ -25,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,8 +59,10 @@ import com.mochyy.mochymusic.ui.player.menu.SongHeader
 import com.mochyy.mochymusic.ui.player.menu.rememberMenuSheetStack
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.utils.rememberPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
 import androidx.compose.foundation.layout.padding
 
@@ -76,7 +79,13 @@ fun StreamInfoSheet(onDismiss: () -> Unit) {
     var analysing by remember { mutableStateOf<Triple<MediaItem, MediaMetadata, String?>?>(null) }
     val stack = LocalMenuSheetStack.current ?: rememberMenuSheetStack()
 
-    val from by remember(song.id) { service.playingFrom.map { it[song.id] }.distinctUntilChanged() }.collectAsState(initial = null)
+    val liveFrom by remember(song.id) { service.playingFrom.map { it[song.id] }.distinctUntilChanged() }.collectAsState(initial = null)
+    val fallbackFrom by produceState<PlayingFrom?>(initialValue = null, song.id, song.localUri, liveFrom) {
+        value = if (liveFrom != null) null else withContext(Dispatchers.IO) {
+            service.offlinePlayingFrom(song.id, song.localUri)
+        }
+    }
+    val from = liveFrom ?: fallbackFrom
     val stats = rememberStatsInput(service, song.id, song.duration * 1000L)
     val pass = rememberPassFacts(service)
     val levels by service.audioPass.levels.collectAsState()

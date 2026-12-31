@@ -115,6 +115,21 @@ fun ForceProviderSheet(currentProviderId: String?, onDismiss: () -> Unit) {
                         Text(stringResource(android.R.string.cancel))
                     }
                 }
+                if (providers.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MenuRowSurface)
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pc_force_no_providers),
+                            color = InfoMuted,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
                 providers.forEach { id ->
                     val module = modules.module(id)
                     val choice = module?.choices?.firstOrNull { it.id.contains("quality", ignoreCase = true) }
