@@ -127,11 +127,12 @@ internal fun PlayerStylePreview(style: PlayerStyle) {
                     .fillMaxWidth()
                     .fillMaxHeight(0.56f)
                     .align(Alignment.TopCenter)
+                    .background(ArtFill)
                     .background(
                         Brush.verticalGradient(
-                            0f to ArtFill,
-                            0.58f to ArtFill,
-                            1f to Color.Transparent,
+                            0f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            1f to Color(0xFF331D36),
                         ),
                     ),
             )
