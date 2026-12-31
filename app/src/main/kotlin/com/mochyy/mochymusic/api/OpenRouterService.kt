@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.api
 
 import com.mochyy.mochymusic.App
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.utils.followAppProxy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -19,8 +20,7 @@ import java.util.concurrent.TimeUnit
 object OpenRouterService {
     private val client by lazy {
         OkHttpClient.Builder()
-            .dispatcher(com.mochyy.mochymusic.utils.AppProxy.dispatcher)
-            .connectionPool(com.mochyy.mochymusic.utils.AppProxy.connectionPool)
+            .followAppProxy()
             .followRedirects(false)
             .followSslRedirects(false)
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -144,7 +144,7 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                     }
                     put("messages", messages)
                     put("temperature", 0.3)
-                    put("max_tokens", lineCount * 100)
+                    put("max_tokens", (lineCount * 100).coerceIn(2048, 8192))
                 }
 
                 val request = Request.Builder()
@@ -155,8 +155,8 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                         }
                     }
                     .addHeader("Content-Type", "application/json")
-                    .addHeader("HTTP-Referer", "https://github.com/realidkroo/Mochy-Music")
-                    .addHeader("X-Title", "mochy")
+                    .addHeader("HTTP-Referer", "https://github.com/Senrei-EX/Verse")
+                    .addHeader("X-Title", "Verse")
                     .post(jsonBody.toString().toRequestBody(JSON))
                     .build()
 

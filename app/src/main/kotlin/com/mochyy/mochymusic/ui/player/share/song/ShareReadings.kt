@@ -16,7 +16,6 @@ import com.mochyy.mochymusic.db.MusicDatabase
 import com.mochyy.mochymusic.lyrics.GoogleTranslateEngine
 import com.mochyy.mochymusic.lyrics.LyricsEntry
 import com.mochyy.mochymusic.lyrics.LyricsTranslationHelper
-import com.mochyy.mochymusic.lyrics.YouTubeCaptionTranslation
 import com.mochyy.mochymusic.ui.player.LineReading
 import com.mochyy.mochymusic.ui.player.readSong
 import com.mochyy.mochymusic.ui.player.romanizeSwitchFor
@@ -125,8 +124,7 @@ private suspend fun storedTranslation(
 ): Map<LyricsEntry, String>? {
     val stored = withContext(Dispatchers.IO) { database.lyrics(songId).first() } ?: return null
     val text = stored.translatedLyrics.takeIf { it.isNotBlank() } ?: return null
-    val tags = setOf(target, LyricsTranslationHelper.languageTag(source, target), YouTubeCaptionTranslation.storedLanguageTag(target))
-    if (stored.translationLanguage !in tags) return null
+    if (!LyricsTranslationHelper.matchesTargetLanguage(stored.translationLanguage, source, target)) return null
     val rows = text.lines()
     return sung.mapIndexedNotNull { index, entry -> rows.getOrNull(index)?.takeIf { it.isNotBlank() }?.let { entry to it } }.toMap()
 }

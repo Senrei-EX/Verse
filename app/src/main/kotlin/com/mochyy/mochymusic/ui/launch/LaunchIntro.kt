@@ -263,6 +263,7 @@ internal fun LaunchIntroOverlay(
     sceneDue: () -> Boolean = { false },
 ) {
     if (state.done) return
+    com.mochyy.mochymusic.ui.utils.HighRefreshWhile { !state.done }
     val ready by rememberUpdatedState(essentialsReady)
     val currentHold by rememberUpdatedState(hold)
     val currentSceneDue by rememberUpdatedState(sceneDue)

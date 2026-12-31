@@ -350,9 +350,8 @@ fun PlayerActionMenu(
                         SheetActionCard(
                             icon = R.drawable.translate,
                             title = stringResource(R.string.menu_ai_translation),
-                            // greyed out until the ai translation settings are filled in, an enabled button that silently does nothing is worse than a disabled one that says so
-                            enabled = false,
-                            onClick = {},
+                            enabled = true,
+                            onClick = { showLyricsTranslation = true },
                             modifier = Modifier.weight(1f),
                         )
                         SheetActionCard(

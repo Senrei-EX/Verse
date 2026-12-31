@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.api
 
 import com.mochyy.mochymusic.App
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.utils.followAppProxy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -24,8 +25,7 @@ import timber.log.Timber
 object OpenRouterStreamingService {
     private val client by lazy {
         OkHttpClient.Builder()
-            .dispatcher(com.mochyy.mochymusic.utils.AppProxy.dispatcher)
-            .connectionPool(com.mochyy.mochymusic.utils.AppProxy.connectionPool)
+            .followAppProxy()
             .followRedirects(false)
             .followSslRedirects(false)
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -136,7 +136,7 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                 put("messages", messages)
                 put("stream", true)
                 put("temperature", 0.3)
-                put("max_tokens", lineCount * 100)
+                put("max_tokens", (lineCount * 100).coerceIn(2048, 8192))
             }
 
             val request = Request.Builder()
@@ -147,8 +147,8 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                     }
                 }
                 .addHeader("Content-Type", "application/json")
-                .addHeader("HTTP-Referer", "https://github.com/realidkroo/Mochy-Music")
-                .addHeader("X-Title", "mochy")
+                .addHeader("HTTP-Referer", "https://github.com/Senrei-EX/Verse")
+                .addHeader("X-Title", "Verse")
                 .post(jsonBody.toString().toRequestBody(JSON))
                 .build()
 
@@ -195,8 +195,8 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                             try {
                                 val jsonObject = json.parseToJsonElement(data).jsonObject
                                 val choices = jsonObject["choices"]?.jsonArray
-                                val delta = choices?.get(0)?.jsonObject?.get("delta")?.jsonObject
-                                val content = delta?.get("content")?.jsonPrimitive?.content
+                                val delta = choices?.firstOrNull()?.jsonObject?.get("delta")?.jsonObject
+                                val content = delta?.get("content")?.jsonPrimitive?.contentOrNull
 
                                 content?.let { chunk ->
                                     contentBuilder.append(chunk)

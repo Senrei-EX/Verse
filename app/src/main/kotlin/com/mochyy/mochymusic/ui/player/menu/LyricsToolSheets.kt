@@ -476,6 +476,7 @@ fun LyricsTranslationSheet(onDismiss: () -> Unit) {
     var pickingSource by remember { mutableStateOf(false) }
     var pickingEngine by remember { mutableStateOf(false) }
     val (engine, setEngine) = rememberPreference(com.mochyy.mochymusic.constants.AiProviderKey, defaultValue = "OpenRouter")
+    val (_, setModel) = rememberPreference(com.mochyy.mochymusic.constants.OpenRouterModelKey, defaultValue = "")
 
     val status by LyricsTranslationHelper.status.collectAsState()
     val translationOn by LyricsTranslationHelper.translationOn.collectAsState()
@@ -626,7 +627,12 @@ fun LyricsTranslationSheet(onDismiss: () -> Unit) {
             title = stringResource(R.string.ps_translate_engine),
             selected = com.mochyy.mochymusic.api.TranslationProviders.of(engine).id,
             options = com.mochyy.mochymusic.api.TranslationProviders.all.map { it.id to engineLabel(it) },
-            onPick = { setEngine(it) },
+            onPick = { picked ->
+                if (picked != engine) {
+                    setEngine(picked)
+                    setModel("")
+                }
+            },
             onDismiss = { pickingEngine = false },
         )
     }
@@ -827,8 +833,7 @@ internal fun PillButton(
 @Composable
 private fun engineLabel(p: com.mochyy.mochymusic.api.TranslationProvider): String = when (p.id) {
     "Google" -> stringResource(R.string.ps_translate_engine_google)
-    "Ollama" -> stringResource(R.string.ps_translate_engine_ollama)
-    "Custom" -> stringResource(R.string.ps_translate_engine_custom)
+    "Custom" -> stringResource(R.string.verse_translate_engine_openai_compatible)
     else -> p.label
 }
 
@@ -838,7 +843,6 @@ private fun TranslationEngineSection(onPickEngine: () -> Unit) {
     val (engineId) = rememberPreference(com.mochyy.mochymusic.constants.AiProviderKey, defaultValue = "OpenRouter")
     val engine = com.mochyy.mochymusic.api.TranslationProviders.of(engineId)
     val (aiKey, setAiKey) = rememberPreference(com.mochyy.mochymusic.constants.OpenRouterApiKey, defaultValue = "")
-    val (deeplKey, setDeeplKey) = rememberPreference(com.mochyy.mochymusic.constants.DeeplApiKey, defaultValue = "")
     val (model, setModel) = rememberPreference(com.mochyy.mochymusic.constants.OpenRouterModelKey, defaultValue = "")
     val (baseUrl, setBaseUrl) = rememberPreference(com.mochyy.mochymusic.constants.OpenRouterBaseUrlKey, defaultValue = "")
     val (mode, setMode) = rememberPreference(com.mochyy.mochymusic.constants.TranslateModeKey, defaultValue = "line")
@@ -849,35 +853,36 @@ private fun TranslationEngineSection(onPickEngine: () -> Unit) {
     Spacer(modifier = Modifier.height(8.dp))
     PillButton(label = engineLabel(engine), onClick = onPickEngine)
 
-    val keyMissing = engine.needsKey && (if (engine.id == "DeepL") deeplKey else aiKey).isBlank()
-    if (engine.id == "Google" || keyMissing) {
-        SheetHint(stringResource(if (engine.id == "Google") R.string.ps_translate_engine_google_hint else R.string.ps_translate_key_missing_hint))
+    val keyMissing = engine.needsKey && aiKey.isBlank()
+    val urlMissing = engine.id == "Custom" && !com.mochyy.mochymusic.api.TranslationProviders.isCustomUrlSet(baseUrl)
+    when {
+        engine.id == "Google" -> SheetHint(stringResource(R.string.ps_translate_engine_google_hint))
+        urlMissing -> SheetHint(stringResource(R.string.verse_translate_url_missing_hint))
+        keyMissing -> SheetHint(stringResource(R.string.ps_translate_key_missing_hint))
     }
 
     if (engine.needsKey) {
         SheetField(
             label = stringResource(R.string.ps_translate_api_key),
-            value = if (engine.id == "DeepL") deeplKey else aiKey,
-            onChange = { if (engine.id == "DeepL") setDeeplKey(it.trim()) else setAiKey(it.trim()) },
+            value = aiKey,
+            onChange = { setAiKey(it.trim()) },
             secret = true,
         )
         engine.keyPage?.let { SheetHint(stringResource(R.string.ps_translate_key_where, it)) }
     }
-    if (engine.id == "Custom" || engine.id == "Ollama") {
+    if (engine.id == "Custom") {
         SheetField(
-            label = stringResource(R.string.ps_translate_api_url),
+            label = stringResource(R.string.verse_translate_endpoint_url),
             value = baseUrl.takeIf { it != "https://openrouter.ai/api/v1" }.orEmpty(),
             onChange = { setBaseUrl(it.trim()) },
-            placeholder = engine.chatUrl.ifBlank { "https://example.com/v1/chat/completions" },
+            placeholder = "https://api.deepseek.com/v1/chat/completions",
         )
-        if (engine.id == "Custom") {
-            SheetField(
-                label = stringResource(R.string.ps_translate_api_key_optional),
-                value = aiKey,
-                onChange = { setAiKey(it.trim()) },
-                secret = true,
-            )
-        }
+        SheetField(
+            label = stringResource(R.string.ps_translate_api_key_optional),
+            value = aiKey,
+            onChange = { setAiKey(it.trim()) },
+            secret = true,
+        )
     }
     if (engine.isAi) {
         SheetField(

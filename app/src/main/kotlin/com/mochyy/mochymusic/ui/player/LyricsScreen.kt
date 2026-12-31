@@ -513,6 +513,13 @@ fun LyricsScreen(
     // drives the per line loading dots and lifts the readings out of the way, the translation button lives in the translation sheet
     val translationStatus by LyricsTranslationHelper.status.collectAsState()
     val isTranslating = translationStatus is LyricsTranslationHelper.TranslationStatus.Translating
+    LaunchedEffect(translationStatus) {
+        val err = translationStatus as? LyricsTranslationHelper.TranslationStatus.Error ?: return@LaunchedEffect
+        com.mochyy.mochymusic.ui.component.TopToaster.show(
+            text = err.message,
+            iconRes = R.drawable.translate,
+        )
+    }
 
     // holding a line opens the lyrics share with it picked, each line's place is kept so the share can lift the line from where it sits and fly it back
     var shareSession by remember { mutableStateOf<LyricsShareSession?>(null) }

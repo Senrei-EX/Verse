@@ -341,4 +341,9 @@
     <string name="verse_export_collection_desc">Save downloaded tracks as playable files</string>
     <string name="verse_export_collection_done">Exported %1$d tracks to Music/Verse</string>
     <string name="verse_export_collection_none">No downloaded tracks ready to export yet</string>
+    <!-- Verse simplified AI & lyrics translation -->
+    <string name="verse_translate_engine_openai_compatible">OpenAI Compatible</string>
+    <string name="verse_translate_endpoint_url">Endpoint URL</string>
+    <string name="verse_translate_url_missing_hint">Enter an endpoint URL to use OpenAI Compatible; Google Translate is used until then.</string>
+    <string name="verse_translate_rate_limited">Google Translate rate-limited (HTTP 429). Try again later or configure an AI API key.</string>
 </resources>

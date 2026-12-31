@@ -3,8 +3,6 @@
 package com.mochyy.mochymusic.lyrics
 
 import android.content.Context
-import com.mochyy.mochymusic.api.DeepLService
-import com.mochyy.mochymusic.api.MistralService
 import com.mochyy.mochymusic.api.OpenRouterService
 import com.mochyy.mochymusic.api.OpenRouterStreamingService
 import com.mochyy.mochymusic.constants.LanguageCodeToName
@@ -133,6 +131,17 @@ object LyricsTranslationHelper {
     fun languageTag(sourceLanguage: String, targetLanguage: String): String =
         if (sourceLanguage.isBlank() || sourceLanguage == "auto") targetLanguage else "$sourceLanguage>$targetLanguage"
 
+    fun aiLanguageTag(provider: String, model: String, extraInstructions: String, targetLanguage: String): String {
+        val fingerprint = "${provider.trim()}|${model.trim()}|${extraInstructions.trim()}".hashCode().toUInt().toString(16)
+        return "ai:$fingerprint:$targetLanguage"
+    }
+
+    fun matchesTargetLanguage(storedTag: String, sourceLanguage: String, targetLanguage: String): Boolean =
+        storedTag == targetLanguage ||
+            storedTag == languageTag(sourceLanguage, targetLanguage) ||
+            storedTag == YouTubeCaptionTranslation.storedLanguageTag(targetLanguage) ||
+            (storedTag.startsWith("ai:") && storedTag.endsWith(":$targetLanguage"))
+
     fun triggerManualTranslation() {
         _translationOn.value = true
         _manualTrigger.tryEmit(Unit)
@@ -247,6 +256,7 @@ object LyricsTranslationHelper {
         val preset = com.mochyy.mochymusic.api.TranslationProviders.of(provider)
         val chatUrl = com.mochyy.mochymusic.api.TranslationProviders.chatUrl(provider, baseUrl)
         val chatModel = model.ifBlank { preset.defaultModel }
+        val storageTag = aiLanguageTag(preset.id, chatModel, extraInstructions, targetLanguage)
         _status.value = TranslationStatus.Translating
 
         lyrics.forEach { it.translatedTextFlow.value = null }
@@ -276,7 +286,7 @@ object LyricsTranslationHelper {
 
                 val fullText = nonEmptyEntries.joinToString("\n") { it.second.text }
 
-                val cacheKey = getCacheKey(fullText, mode, targetLanguage)
+                val cacheKey = getCacheKey(fullText, mode, storageTag)
                 val cachedTranslations = translationCache[cacheKey]
                 if (cachedTranslations != null && cachedTranslations.size >= nonEmptyEntries.size) {
 
@@ -291,12 +301,12 @@ object LyricsTranslationHelper {
                     if (songId.isNotBlank() && database != null) {
                         try {
                             val currentLyrics = database.lyrics(songId).first()
-                            if (currentLyrics != null && currentLyrics.translatedLyrics.isNullOrBlank()) {
+                            if (currentLyrics != null && (currentLyrics.translatedLyrics.isNullOrBlank() || currentLyrics.translationLanguage != storageTag || currentLyrics.translationMode != mode)) {
                                 database.query {
                                     upsert(
                                         currentLyrics.copy(
-                                            translatedLyrics = cachedTranslations.joinToString("\n"),
-                                            translationLanguage = targetLanguage,
+                                            translatedLyrics = cachedTranslations.joinToString("\n") { it.replace("\r", "").replace("\n", " ").trim() },
+                                            translationLanguage = storageTag,
                                             translationMode = mode,
                                         ),
                                     )
@@ -326,25 +336,8 @@ object LyricsTranslationHelper {
                     } catch (e: Exception) { null }
                     ?: targetLanguage
 
-                val result = if (provider == "DeepL") {
-                    Timber.d("Using DeepL for translation")
-                    DeepLService.translate(
-                        text = fullText,
-                        targetLanguage = targetLanguage,
-                        apiKey = deeplApiKey,
-                        formality = deeplFormality,
-                    )
-                } else if (provider == "Mistral") {
-                    Timber.d("Using Mistral for translation")
-                    MistralService.translate(
-                        text = fullText,
-                        targetLanguage = fullLanguageName,
-                        apiKey = apiKey,
-                        model = model,
-                        mode = mode,
-                    )
-                } else if (useStreaming && provider != "Custom") {
-                    Timber.d("Using streaming for translation with provider: $provider")
+                val result = if (useStreaming && preset.id != "Custom") {
+                    Timber.d("Using streaming for translation with provider: ${preset.id}")
                     var translatedLines: List<String>? = null
                     var hasError = false
                     var errorMessage = ""
@@ -414,8 +407,9 @@ object LyricsTranslationHelper {
                         return@onSuccess
                     }
 
-                    val cacheKey2 = getCacheKey(fullText, mode, targetLanguage)
-                    translationCache[cacheKey2] = translatedLines
+                    val safeLines = translatedLines.map { it.replace("\r", "").replace("\n", " ").trim() }
+                    val cacheKey2 = getCacheKey(fullText, mode, storageTag)
+                    translationCache[cacheKey2] = safeLines
 
                     if (songId.isNotBlank() && database != null) {
                         scope.launch(Dispatchers.IO) {
@@ -425,8 +419,8 @@ object LyricsTranslationHelper {
                                     database.query {
                                         upsert(
                                             currentLyrics.copy(
-                                                translatedLyrics = translatedLines.joinToString("\n"),
-                                                translationLanguage = targetLanguage,
+                                                translatedLyrics = safeLines.joinToString("\n"),
+                                                translationLanguage = storageTag,
                                                 translationMode = mode,
                                             ),
                                         )
@@ -443,15 +437,15 @@ object LyricsTranslationHelper {
                     val expectedCount = nonEmptyEntries.size
 
                     when {
-                        translatedLines.size >= expectedCount -> {
+                        safeLines.size >= expectedCount -> {
                             nonEmptyEntries.forEachIndexed { idx, (originalIndex, _) ->
-                                lyrics[originalIndex].translatedTextFlow.value = translatedLines[idx]
+                                lyrics[originalIndex].translatedTextFlow.value = safeLines[idx]
                             }
                             _hasActiveTranslations.value = true
                             _status.value = TranslationStatus.Success
                         }
-                        translatedLines.size < expectedCount -> {
-                            translatedLines.forEachIndexed { idx, translation ->
+                        safeLines.size < expectedCount -> {
+                            safeLines.forEachIndexed { idx, translation ->
                                 if (idx < nonEmptyEntries.size) {
                                     val originalIndex = nonEmptyEntries[idx].first
                                     lyrics[originalIndex].translatedTextFlow.value = translation
@@ -509,28 +503,36 @@ object LyricsTranslationHelper {
                 return@launchTranslation
             }
 
-            val translated = GoogleTranslateEngine.translate(
+            val result = GoogleTranslateEngine.translateWithStatus(
                 lines = indexed.map { it.second.text },
                 targetLanguage = targetLanguage,
                 sourceLanguage = sourceLanguage.ifBlank { "auto" },
             )
+            val translated = result.lines
             if (translated == null) {
                 _status.value = TranslationStatus.Error(
-                    com.mochyy.mochymusic.App.string(com.mochyy.mochymusic.R.string.s3_translate_failed),
+                    com.mochyy.mochymusic.App.string(
+                        if (result.rateLimited) {
+                            com.mochyy.mochymusic.R.string.verse_translate_rate_limited
+                        } else {
+                            com.mochyy.mochymusic.R.string.s3_translate_failed
+                        },
+                    ),
                 )
                 return@launchTranslation
             }
 
+            val safeLines = translated.map { it.replace("\r", "").replace("\n", " ").trim() }
             indexed.forEachIndexed { idx, (originalIndex, entry) ->
                 // a line already in the target language comes back unchanged and showing it twice only doubles the line
-                lyrics[originalIndex].translatedTextFlow.value = translated.getOrNull(idx)
+                lyrics[originalIndex].translatedTextFlow.value = safeLines.getOrNull(idx)
                     ?.takeUnless { it.trim().equals(entry.text.trim(), ignoreCase = true) }
             }
             _hasActiveTranslations.value = true
             _status.value = TranslationStatus.Success
 
             val lyricsText = indexed.joinToString("\n") { it.second.text }
-            translationCache[getCacheKey(lyricsText, mode, languageTag(sourceLanguage, targetLanguage))] = translated
+            translationCache[getCacheKey(lyricsText, mode, languageTag(sourceLanguage, targetLanguage))] = safeLines
 
             if (songId.isNotBlank() && database != null) {
                 try {
@@ -539,7 +541,7 @@ object LyricsTranslationHelper {
                         database.query {
                             upsert(
                                 current.copy(
-                                    translatedLyrics = translated.joinToString("\n"),
+                                    translatedLyrics = safeLines.joinToString("\n"),
                                     translationLanguage = languageTag(sourceLanguage, targetLanguage),
                                     translationMode = mode,
                                 ),
@@ -550,6 +552,11 @@ object LyricsTranslationHelper {
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to persist Google translations")
                 }
+            }
+
+            delay(3000)
+            if (_status.value is TranslationStatus.Success && isCompositionActive) {
+                _status.value = TranslationStatus.Idle
             }
         }
     }

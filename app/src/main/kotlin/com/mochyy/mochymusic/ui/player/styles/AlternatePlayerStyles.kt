@@ -577,7 +577,7 @@ private fun CreditLine(text: String, color: Color, style: androidx.compose.ui.te
 
 // the current song's synced lines without background vocals, with pronunciation and translation filled in like the lyrics page when readings is on, lyrics without timings show nothing since a style performs lines in time
 @Composable
-internal fun rememberStyleLyrics(readings: Boolean): StyleLyrics {
+internal fun rememberStyleLyrics(readings: Boolean, loadLyrics: Boolean = readings): StyleLyrics {
     val connection = LocalPlayerConnection.current
     val lyricsEntity = connection?.currentLyrics?.collectAsState(initial = null)?.value
     val all = remember(lyricsEntity?.lyrics) {
@@ -586,14 +586,14 @@ internal fun rememberStyleLyrics(readings: Boolean): StyleLyrics {
         else runCatching { LyricsUtils.parseLyricsCached(raw) }.getOrDefault(emptyList())
             .takeIf { it.isNotEmpty() && !LyricsUtils.isUnsynced(it) }.orEmpty()
     }
-    if (readings && connection != null) {
+    if (loadLyrics && connection != null) {
         val metadata by connection.mediaMetadata.collectAsState()
         // the flagship's bottom card is what asks for a song's lyrics and a style has no card, so it asks itself or the words only came once the flagship had been shown
         val loader: com.mochyy.mochymusic.viewmodels.LyricsScreenViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
         androidx.compose.runtime.LaunchedEffect(metadata?.id) {
             metadata?.let(loader::ensureLyricsLoaded)
         }
-        if (all.isNotEmpty()) {
+        if (readings && all.isNotEmpty()) {
             // the whole song, background lines too, so a stored translation lines up with the lyrics page's
             com.mochyy.mochymusic.ui.player.LyricsReadings(all, metadata?.id, com.mochyy.mochymusic.LocalDatabase.current, lyricsEntity)
         }

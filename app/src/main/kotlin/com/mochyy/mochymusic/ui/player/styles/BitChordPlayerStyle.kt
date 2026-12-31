@@ -854,7 +854,7 @@ internal fun BitChordPlayerStyle(
     val position = rememberLivePosition(animated = !preview, preview = preview)
     val durationMs = rememberDurationMs()
     val playedSeconds = rememberPlayedSeconds(position)
-    val lyrics = rememberStyleLyrics(readings = !preview)
+    val lyrics = rememberStyleLyrics(readings = false, loadLyrics = !preview)
 
     val trackInfo = connection?.uiState?.trackInfo?.collectAsState()?.value
     val transport = connection?.uiState?.transportState?.collectAsState()?.value

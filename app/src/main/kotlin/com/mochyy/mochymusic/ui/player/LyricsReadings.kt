@@ -106,9 +106,11 @@ fun LyricsReadings(
         }
         val target = translateLanguage.ifBlank { com.mochyy.mochymusic.constants.defaultTranslateLanguage() }
 
-        // a translation someone uploaded to the video beats any machine one, so it's tried first
+        val useAi = hasAiKeyFor(aiProvider, openRouterKey, deeplKey, openRouterBaseUrl)
+        // only try YouTube captions when no AI provider is active and user wants plain meaning translation
         val metadata = playerConnection?.mediaMetadata?.value?.takeIf { it.id == songId }
-        if (youtubeTranslations && metadata != null &&
+        if (!useAi && youtubeTranslations && metadata != null &&
+            translateMode != "Transcribed" && translateMode != "Romanized" &&
             LyricsTranslationHelper.translateWithYouTubeCaptions(
                 lyrics = lines,
                 request = YouTubeCaptionTranslation.Request(
@@ -125,20 +127,27 @@ fun LyricsReadings(
                 database = database,
             )
         ) return@LaunchedEffect
+        val dbTargetTag = if (useAi) {
+            val preset = com.mochyy.mochymusic.api.TranslationProviders.of(aiProvider)
+            LyricsTranslationHelper.aiLanguageTag(
+                provider = preset.id,
+                model = openRouterModel.ifBlank { preset.defaultModel },
+                extraInstructions = translateInstructions,
+                targetLanguage = target,
+            )
+        } else {
+            LyricsTranslationHelper.languageTag(translateSourceLanguage, target)
+        }
         if (LyricsTranslationHelper.loadTranslationsFromDatabase(
                 lyrics = lines,
                 lyricsEntity = latestLyricsEntity,
-                targetLanguage = if (hasAiKeyFor(aiProvider, openRouterKey, deeplKey)) {
-                    target
-                } else {
-                    LyricsTranslationHelper.languageTag(translateSourceLanguage, target)
-                },
+                targetLanguage = dbTargetTag,
                 mode = translateMode,
             )
         ) return@LaunchedEffect
 
-        // google translate needs no account so its used whenever the chosen ai provider has no key, this used to check for any key so deepl picked with only an openrouter key saved went to deepl and failed
-        if (!hasAiKeyFor(aiProvider, openRouterKey, deeplKey)) {
+        // google translate needs no account so its used whenever the chosen ai provider has no key or custom endpoint url
+        if (!useAi) {
             LyricsTranslationHelper.translateWithGoogle(
                 lyrics = lines,
                 targetLanguage = target,
@@ -273,8 +282,8 @@ suspend fun readSong(
 }
 
 // google translate is used when this is false, so Google itself and a preset still missing its key both land there
-internal fun hasAiKeyFor(provider: String, openRouterKey: String, deeplKey: String): Boolean =
-    com.mochyy.mochymusic.api.TranslationProviders.hasKeyFor(provider, openRouterKey, deeplKey)
+internal fun hasAiKeyFor(provider: String, openRouterKey: String, deeplKey: String, baseUrl: String = ""): Boolean =
+    com.mochyy.mochymusic.api.TranslationProviders.hasKeyFor(provider, openRouterKey, deeplKey, baseUrl)
 
 // every language the readings can be switched off for; the style page's one switch sets them all
 val RomanizeLanguageKeys = listOf(

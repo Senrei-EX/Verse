@@ -12,7 +12,6 @@ import com.mochyy.mochymusic.db.entities.LyricsEntity
 import com.mochyy.mochymusic.lyrics.GoogleTranslateEngine
 import com.mochyy.mochymusic.lyrics.LyricsEntry
 import com.mochyy.mochymusic.lyrics.LyricsTranslationHelper
-import com.mochyy.mochymusic.lyrics.YouTubeCaptionTranslation
 import com.mochyy.mochymusic.ui.player.LineReading
 import com.mochyy.mochymusic.ui.player.RomanizeLanguageKeys
 import com.mochyy.mochymusic.ui.player.readSong
@@ -56,12 +55,11 @@ internal suspend fun translatedLines(lines: List<LyricsEntry>, saved: LyricsEnti
     val sung = lines.withIndex().filter { it.value.text.isNotBlank() }
     if (sung.isEmpty()) return null
     val target = settings.language
-    val tags = setOf(
-        target,
-        LyricsTranslationHelper.languageTag(settings.sourceLanguage, target),
-        YouTubeCaptionTranslation.storedLanguageTag(target),
-    )
-    val stored = saved?.takeIf { it.translatedLyrics.isNotBlank() && it.translationMode == settings.mode && it.translationLanguage in tags }
+    val stored = saved?.takeIf {
+        it.translatedLyrics.isNotBlank() &&
+            it.translationMode == settings.mode &&
+            LyricsTranslationHelper.matchesTargetLanguage(it.translationLanguage, settings.sourceLanguage, target)
+    }
     val texts = stored?.translatedLyrics?.lines()
         ?: GoogleTranslateEngine.translate(sung.map { it.value.text }, target, settings.sourceLanguage)
         ?: return null
