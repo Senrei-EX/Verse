@@ -335,7 +335,7 @@ internal object SafeAppSettings {
         Toggle("dynamictheme", "customisation", "Dynamic theme", "Tint the app from the current cover art", DynamicThemeKey, default = true),
         Choice(
             "playerstyle", "customisation", "Player style", "Choose the full player layout", PlayerStyleKey,
-            default = PlayerStyle.FLAGSHIP.name,
+            default = PlayerStyle.BITCHORD.name,
             options = listOf(
                 PlayerStyle.FLAGSHIP.name to "Flagship",
                 PlayerStyle.BITCHORD.name to "BitChord",

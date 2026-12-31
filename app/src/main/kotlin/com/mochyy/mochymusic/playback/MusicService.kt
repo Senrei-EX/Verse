@@ -612,6 +612,18 @@ class MusicService :
     val playingFrom = _playingFrom.asStateFlow()
     /** stream info's "force change": stops, asks the picked provider up to 20 times, then reloads from it */
     val providerSwitch by lazy { ProviderSwitch({ scope }, ProviderSwitchHost()) }
+
+    /** Cycles playback directly to the next usable stream provider in the order. */
+    fun switchToNextProvider(): String? {
+        val mediaId = player.currentMediaItem?.mediaId ?: return null
+        val usable = sourceModules.order.value.filter { sourceModules.isUsableForStream(it) }
+        if (usable.size < 2) return null
+        val currentId = _playingFrom.value[mediaId]?.providerId
+        val nextIndex = (usable.indexOf(currentId) + 1) % usable.size
+        val nextId = usable[nextIndex]
+        providerSwitch.force(nextId)
+        return sourceModules.nameOf(nextId)
+    }
     /** what each song is playing as, by media id, for the player's format badge */
     val streamFacts = MutableStateFlow<Map<String, StreamFacts>>(emptyMap())
     // songs this phone had no decoder for, and which provider's stream they were, for the toast

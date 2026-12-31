@@ -258,4 +258,33 @@
     <string name="ps_bitchord_output_desc">Show connected earbuds, DAC, or speaker below dock</string>
     <string name="ps_bitchord_total_time">Total duration</string>
     <string name="ps_bitchord_total_time_desc">Show full track length instead of remaining time</string>
+    <string name="ps_bitchord_oled_preset">Night / Pure OLED</string>
+    <string name="ps_bitchord_oled_preset_desc">One-tap pitch-black backdrop with calm chrome</string>
+
+    <!-- Verse v1.0.4 provider quick switch, Hub & Download Manager -->
+    <string name="verse_switching_provider">Switching to %1$s…</string>
+    <string name="verse_no_other_provider">No other active provider available</string>
+    <string name="verse_hub_offline_files">Offline files</string>
+    <string name="verse_hub_providers">Providers</string>
+    <string name="verse_hub_rotate_on">Rotate ON</string>
+    <string name="verse_hub_fixed_order">Fixed order</string>
+    <string name="verse_hub_downloads">Downloads</string>
+    <string name="verse_hub_cache_only">Cache only</string>
+    <string name="verse_hub_quick_toggles">QUICK TOGGLES</string>
+    <string name="verse_hub_auto_export">Auto-export to Music/Verse</string>
+    <string name="verse_hub_auto_export_desc">Save playable files and drop cache copy</string>
+    <string name="verse_hub_rotate">Rotate source providers</string>
+    <string name="verse_hub_rotate_desc">Take turns to save daily quota</string>
+    <string name="verse_hub_offline_mode">Offline mode</string>
+    <string name="verse_hub_offline_mode_desc">Play downloaded and cached tracks only</string>
+    <string name="verse_dl_title">Downloads</string>
+    <string name="verse_dl_cancel_all">Cancel all</string>
+    <string name="verse_dl_retry_failed">Retry</string>
+    <string name="verse_dl_clear">Clear</string>
+    <string name="verse_dl_queued">Queued</string>
+    <string name="verse_dl_starting">Starting…</string>
+    <string name="verse_dl_progress">Downloading %1$d%%</string>
+    <string name="verse_dl_saved_folder">Saved to Music/Verse/Downloaded</string>
+    <string name="verse_dl_saved_cache">Saved for offline playback</string>
+    <string name="verse_dl_empty">No active downloads in this session</string>
 </resources>

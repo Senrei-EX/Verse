@@ -195,6 +195,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -894,6 +895,27 @@ fun ProfileScreen(navController: NavController) {
                             Spacer(Modifier.height(26.dp))
                         }
 
+                        val (autoExportOn, setAutoExportOn) = rememberPreference(com.mochyy.mochymusic.constants.AutoExportDownloadsKey, com.mochyy.mochymusic.constants.AutoExportDownloadsDefault)
+                        val (rotateOn, setRotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
+                        val (offlineOn, setOfflineOn) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
+                        val offlineCount by remember(database) { database.localSongsByRowIdAsc().map { it.size } }.collectAsState(initial = 0)
+
+                        VerseHubStatusStrip(
+                            offlineCount = offlineCount,
+                            rotateOn = rotateOn,
+                            autoExportOn = autoExportOn,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        VerseQuickTogglesCard(
+                            autoExportOn = autoExportOn,
+                            onAutoExportChange = setAutoExportOn,
+                            rotateOn = rotateOn,
+                            onRotateChange = setRotateOn,
+                            offlineOn = offlineOn,
+                            onOfflineChange = setOfflineOn,
+                        )
+                        Spacer(Modifier.height(24.dp))
+
                         SectionHeading(stringResource(R.string.profile_section_what_to_do))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1458,6 +1480,153 @@ private fun UpdatePill(onClick: () -> Unit) {
             ),
             maxLines = 1,
             softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun VerseHubStatusStrip(
+    offlineCount: Int,
+    rotateOn: Boolean,
+    autoExportOn: Boolean,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        VerseStatTile(
+            value = offlineCount.toString(),
+            label = stringResource(R.string.verse_hub_offline_files),
+            modifier = Modifier.weight(1f),
+        )
+        VerseStatTile(
+            value = stringResource(if (rotateOn) R.string.verse_hub_rotate_on else R.string.verse_hub_fixed_order),
+            label = stringResource(R.string.verse_hub_providers),
+            modifier = Modifier.weight(1f),
+        )
+        VerseStatTile(
+            value = if (autoExportOn) "Music/Verse" else stringResource(R.string.verse_hub_cache_only),
+            label = stringResource(R.string.verse_hub_downloads),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun VerseStatTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(PageCard)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Text(
+            text = value,
+            color = Color.White,
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.55f),
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun VerseQuickTogglesCard(
+    autoExportOn: Boolean,
+    onAutoExportChange: (Boolean) -> Unit,
+    rotateOn: Boolean,
+    onRotateChange: (Boolean) -> Unit,
+    offlineOn: Boolean,
+    onOfflineChange: (Boolean) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(PageCard)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.verse_hub_quick_toggles),
+            color = Color.White.copy(alpha = 0.55f),
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            letterSpacing = 0.4.sp,
+        )
+        VerseQuickToggleRow(
+            title = stringResource(R.string.verse_hub_auto_export),
+            subtitle = stringResource(R.string.verse_hub_auto_export_desc),
+            checked = autoExportOn,
+            onCheckedChange = onAutoExportChange,
+        )
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+        VerseQuickToggleRow(
+            title = stringResource(R.string.verse_hub_rotate),
+            subtitle = stringResource(R.string.verse_hub_rotate_desc),
+            checked = rotateOn,
+            onCheckedChange = onRotateChange,
+        )
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+        VerseQuickToggleRow(
+            title = stringResource(R.string.verse_hub_offline_mode),
+            subtitle = stringResource(R.string.verse_hub_offline_mode_desc),
+            checked = offlineOn,
+            onCheckedChange = onOfflineChange,
+        )
+    }
+}
+
+@Composable
+private fun VerseQuickToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.55f),
+                fontFamily = InterFontFamily,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        com.mochyy.mochymusic.ui.component.AppSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
         )
     }
 }

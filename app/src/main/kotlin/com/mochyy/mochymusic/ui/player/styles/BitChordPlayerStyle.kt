@@ -829,6 +829,8 @@ internal fun BitChordPlayerStyle(
     preview: Boolean = false,
 ) {
     val connection = LocalPlayerConnection.current
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val tones = rememberStyleTones()
     val track = rememberStyleTrack()
     val carousel = rememberStyleCarousel(preview)
@@ -1046,6 +1048,19 @@ internal fun BitChordPlayerStyle(
                                 chrome = chrome,
                                 onSeekCommit = { connection?.seekTo(it) },
                                 onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
+                                onBadgeLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val nextName = connection?.service?.switchToNextProvider()
+                                    if (nextName != null) {
+                                        com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                            context.getString(R.string.verse_switching_provider, nextName),
+                                        )
+                                    } else {
+                                        com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                            context.getString(R.string.verse_no_other_provider),
+                                        )
+                                    }
+                                },
                             )
                             if (showVolumeBar) {
                                 Spacer(Modifier.height(8.dp))
@@ -1229,9 +1244,20 @@ internal fun BitChordPlayerStyle(
                         showTotalDuration = showTotalDuration,
                         preview = preview,
                         chrome = chrome,
-                        compact = compact,
-                        onSeekCommit = { connection?.seekTo(it) },
                         onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
+                        onBadgeLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val nextName = connection?.service?.switchToNextProvider()
+                            if (nextName != null) {
+                                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                    context.getString(R.string.verse_switching_provider, nextName),
+                                )
+                            } else {
+                                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                    context.getString(R.string.verse_no_other_provider),
+                                )
+                            }
+                        },
                     )
 
                     if (!compact && showVolumeBar) {
@@ -1698,6 +1724,7 @@ private fun BitChordInterludeDots(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BitChordScrubberSection(
     position: LivePosition,
@@ -1710,6 +1737,7 @@ private fun BitChordScrubberSection(
     compact: Boolean = false,
     onSeekCommit: (Long) -> Unit,
     onBadgeClick: () -> Unit,
+    onBadgeLongClick: () -> Unit = {},
 ) {
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -1786,7 +1814,10 @@ private fun BitChordScrubberSection(
                         .then(
                             if (!preview) Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onBadgeClick)
+                                .combinedClickable(
+                                    onClick = onBadgeClick,
+                                    onLongClick = onBadgeLongClick,
+                                )
                                 .padding(horizontal = 6.dp, vertical = 1.dp) else Modifier
                         ),
                     verticalAlignment = Alignment.CenterVertically,

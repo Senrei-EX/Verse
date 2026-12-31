@@ -612,6 +612,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
+    var showDownloadManager by remember { mutableStateOf(false) }
     val bottomSheetPageState = LocalBottomSheetPageState.current
     val playerBottomSheetState = com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState.current
     // the player service comes up a beat after the first frame; Home's skeleton doesn't wait for it
@@ -2001,41 +2002,55 @@ fun HomeScreen(
                                 scaleY = scale
                                 transformOrigin = TransformOrigin(1f, 0.5f)
                             }
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = openProfilePopup),
+                            .height(44.dp),
                         contentAlignment = Alignment.CenterEnd
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            val avatarBoundsModifier = profileAnchorMod
-                            if (profileImageUrl != null) {
-                                AsyncImage(
-                                    model = profileImageRequest,
-                                    placeholder = painterResource(R.drawable.person),
-                                    error = painterResource(R.drawable.person),
-                                    contentDescription = stringResource(R.string.profile_label),
-                                    modifier = avatarBoundsModifier
-                                        .size(36.dp)
-                                        .clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Box(
-                                    modifier = avatarBoundsModifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                    contentAlignment = Alignment.Center
+                            com.mochyy.mochymusic.ui.component.VerseTopBarDownloadButton(
+                                onClick = { showDownloadManager = true },
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(onClick = openProfilePopup),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(vertical = 4.dp)
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.person),
-                                        contentDescription = stringResource(R.string.profile_label),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    val avatarBoundsModifier = profileAnchorMod
+                                    if (profileImageUrl != null) {
+                                        AsyncImage(
+                                            model = profileImageRequest,
+                                            placeholder = painterResource(R.drawable.person),
+                                            error = painterResource(R.drawable.person),
+                                            contentDescription = stringResource(R.string.profile_label),
+                                            modifier = avatarBoundsModifier
+                                                .size(36.dp)
+                                                .clip(CircleShape),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = avatarBoundsModifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.person),
+                                                contentDescription = stringResource(R.string.profile_label),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2044,6 +2059,12 @@ fun HomeScreen(
                 }
             }
             }
+        }
+
+        if (showDownloadManager) {
+            com.mochyy.mochymusic.ui.component.VerseDownloadManagerSheet(
+                onDismiss = { showDownloadManager = false },
+            )
         }
 
 

@@ -21,6 +21,7 @@ import com.mochyy.mochymusic.constants.BitChordShowVolumeBarKey
 import com.mochyy.mochymusic.constants.BitChordVibrantChromeKey
 import com.mochyy.mochymusic.ui.player.customize.CoverOption
 import com.mochyy.mochymusic.utils.rememberEnumPreference
+import com.mochyy.mochymusic.utils.rememberPreference
 
 // Studio Editor sheet for the BitChord player style
 @Composable
@@ -29,8 +30,28 @@ internal fun ColumnScope.BitChordOptions() {
     var backdropMode by rememberEnumPreference(BitChordBackdropModeKey, BitChordBackdropMode.ARTWORK_MESH)
     var lyricLines by rememberEnumPreference(BitChordLyricLinesKey, BitChordLyricLines.TWO_LINES)
     var likeIcon by rememberEnumPreference(BitChordLikeIconKey, BitChordLikeIcon.STAR)
+    var vibrantChrome by rememberPreference(BitChordVibrantChromeKey, defaultValue = true)
+    val oledPresetOn = backdropMode == BitChordBackdropMode.PURE_BLACK && !vibrantChrome
 
     OptionSheet(title = stringResource(R.string.ps_bitchord_title)) {
+        OptionRow(
+            selected = oledPresetOn,
+            onClick = {
+                if (oledPresetOn) {
+                    backdropMode = BitChordBackdropMode.ARTWORK_MESH
+                    vibrantChrome = true
+                } else {
+                    backdropMode = BitChordBackdropMode.PURE_BLACK
+                    vibrantChrome = false
+                }
+            },
+            compact = true,
+        ) {
+            TwoLines(
+                stringResource(R.string.ps_bitchord_oled_preset),
+                stringResource(R.string.ps_bitchord_oled_preset_desc),
+            )
+        }
         BitChordCoverMode.entries.forEachIndexed { index, option ->
             OptionRow(
                 selected = coverMode == option,
