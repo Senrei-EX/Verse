@@ -71,6 +71,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -139,6 +140,7 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
+import com.mochyy.mochymusic.LocalAppContentObscured
 import com.mochyy.mochymusic.LocalArtworkColor
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.R
@@ -159,27 +161,34 @@ import com.mochyy.mochymusic.constants.BitChordShowVolumeBarKey
 import com.mochyy.mochymusic.constants.BitChordSwipeUpAction
 import com.mochyy.mochymusic.constants.BitChordSwipeUpActionKey
 import com.mochyy.mochymusic.constants.BitChordVibrantChromeKey
+import com.mochyy.mochymusic.constants.CanvasThumbnailAnimationKey
+import com.mochyy.mochymusic.constants.CanvasWifiOnlyKey
 import com.mochyy.mochymusic.modules.skin.SheetKind
 import com.mochyy.mochymusic.ui.component.tapOrHold
+import com.mochyy.mochymusic.ui.player.CanvasArtworkPlayer
 import com.mochyy.mochymusic.ui.player.CarouselPictures
 import com.mochyy.mochymusic.ui.player.HoldFastFactor
 import com.mochyy.mochymusic.ui.player.HoldSlowFactor
 import com.mochyy.mochymusic.ui.player.HoldSpeed
 import com.mochyy.mochymusic.ui.player.LikeBurstState
 import com.mochyy.mochymusic.ui.player.LikeSlot
+import com.mochyy.mochymusic.ui.player.PlayerCanvasPlayback
 import com.mochyy.mochymusic.ui.player.SongCarousel
+import com.mochyy.mochymusic.ui.player.findPlaybackCanvas
 import com.mochyy.mochymusic.ui.player.larpBadgeText
 import com.mochyy.mochymusic.ui.player.likeButtonTarget
 import com.mochyy.mochymusic.ui.player.rememberLarpMode
 import com.mochyy.mochymusic.ui.player.streamBadgeText
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.utils.makeTimeString
+import com.mochyy.mochymusic.utils.rememberDataSaverActive
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -880,7 +889,7 @@ internal fun BitChordPlayerStyle(
     val lyricLinesMode by rememberEnumPreference(BitChordLyricLinesKey, BitChordLyricLines.TWO_LINES)
     val likeIconStyle by rememberEnumPreference(BitChordLikeIconKey, BitChordLikeIcon.STAR)
     val vibrantChromePref by rememberPreference(BitChordVibrantChromeKey, defaultValue = true)
-    val showVolumeBar by rememberPreference(BitChordShowVolumeBarKey, defaultValue = true)
+    val showVolumeBar by rememberPreference(BitChordShowVolumeBarKey, defaultValue = false)
     val showQualityBadge by rememberPreference(BitChordShowQualityBadgeKey, defaultValue = true)
     val showOutputName by rememberPreference(BitChordShowOutputNameKey, defaultValue = true)
     val showTotalDuration by rememberPreference(BitChordShowTotalDurationKey, defaultValue = false)
@@ -1070,6 +1079,11 @@ internal fun BitChordPlayerStyle(
                                     preview = preview,
                                 )
                             }
+                            BitChordAnimatedCanvasOverlay(
+                                carousel = carousel,
+                                preview = preview,
+                                morphPages = morphPages,
+                            )
                         }
                     } else {
                         Box(
@@ -1170,10 +1184,15 @@ internal fun BitChordPlayerStyle(
                                     isPlaying = isPlaying,
                                     preview = preview,
                                     compact = true,
+                                    shuffleOn = shuffleOn,
+                                    repeatMode = repeatMode,
+                                    showModeButtons = true,
                                     holdSpeedLabel = holdSpeedLabel,
                                     onPrevious = { connection?.seekToPrevious() },
                                     onTogglePlay = { connection?.togglePlayPause() },
                                     onNext = { connection?.seekToNext() },
+                                    onToggleShuffle = { connection?.toggleShuffle() },
+                                    onToggleRepeat = { connection?.toggleRepeat() },
                                     onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
                                     onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
                                     onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
@@ -1187,20 +1206,25 @@ internal fun BitChordPlayerStyle(
                                 )
                                 Spacer(Modifier.height(4.dp))
                             } else {
-                                Spacer(Modifier.height(22.dp))
+                                Spacer(Modifier.height(10.dp))
                                 BitChordTransportRow(
                                     isPlaying = isPlaying,
                                     preview = preview,
                                     compact = true,
+                                    shuffleOn = shuffleOn,
+                                    repeatMode = repeatMode,
+                                    showModeButtons = true,
                                     holdSpeedLabel = holdSpeedLabel,
                                     onPrevious = { connection?.seekToPrevious() },
                                     onTogglePlay = { connection?.togglePlayPause() },
                                     onNext = { connection?.seekToNext() },
+                                    onToggleShuffle = { connection?.toggleShuffle() },
+                                    onToggleRepeat = { connection?.toggleRepeat() },
                                     onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
                                     onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
                                     onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
                                 )
-                                Spacer(Modifier.height(24.dp))
+                                Spacer(Modifier.height(10.dp))
                             }
                             BitChordActionRow(
                                 shuffleOn = shuffleOn,
@@ -1240,8 +1264,10 @@ internal fun BitChordPlayerStyle(
                 // Portrait: BitChord's authentic full-bleed dissolving cover OR floating rounded card
                 val heroHeight = if (compact) {
                     maxHeight * 0.50f
-                } else {
+                } else if (showVolumeBar) {
                     (maxHeight * 0.52f).coerceIn(maxWidth * 0.72f, maxWidth * 1.15f)
+                } else {
+                    (maxHeight * 0.56f).coerceIn(maxWidth * 0.78f, maxWidth * 1.22f)
                 }
 
                 // Layer 0: backdrop (ArtworkMesh / Blurred Cover / Pure Black)
@@ -1293,6 +1319,11 @@ internal fun BitChordPlayerStyle(
                                 preview = preview,
                             )
                         }
+                        BitChordAnimatedCanvasOverlay(
+                            carousel = carousel,
+                            preview = preview,
+                            morphPages = morphPages,
+                        )
                         // Subtle top scrim keeps status bar icons and BottomSheetPlayer's native PlayerHandle crisp
                         Box(
                             modifier = Modifier
@@ -1415,10 +1446,15 @@ internal fun BitChordPlayerStyle(
                             isPlaying = isPlaying,
                             preview = preview,
                             compact = false,
+                            shuffleOn = shuffleOn,
+                            repeatMode = repeatMode,
+                            showModeButtons = true,
                             holdSpeedLabel = holdSpeedLabel,
                             onPrevious = { connection?.seekToPrevious() },
                             onTogglePlay = { connection?.togglePlayPause() },
                             onNext = { connection?.seekToNext() },
+                            onToggleShuffle = { connection?.toggleShuffle() },
+                            onToggleRepeat = { connection?.toggleRepeat() },
                             onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
                             onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
                             onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
@@ -1432,20 +1468,25 @@ internal fun BitChordPlayerStyle(
                         )
                         Spacer(Modifier.height(6.dp))
                     } else if (!compact) {
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(10.dp))
                         BitChordTransportRow(
                             isPlaying = isPlaying,
                             preview = preview,
                             compact = false,
+                            shuffleOn = shuffleOn,
+                            repeatMode = repeatMode,
+                            showModeButtons = true,
                             holdSpeedLabel = holdSpeedLabel,
                             onPrevious = { connection?.seekToPrevious() },
                             onTogglePlay = { connection?.togglePlayPause() },
                             onNext = { connection?.seekToNext() },
+                            onToggleShuffle = { connection?.toggleShuffle() },
+                            onToggleRepeat = { connection?.toggleRepeat() },
                             onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
                             onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
                             onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
                         )
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(10.dp))
                     } else {
                         Spacer(Modifier.height(6.dp))
                         BitChordTransportRow(
@@ -1688,6 +1729,88 @@ private fun BitChordRoundedCoverCard(
         ) {
             BitChordCoverLayer(carousel = carousel, artworkUrl = artworkUrl, preview = preview)
         }
+        BitChordAnimatedCanvasOverlay(
+            carousel = carousel,
+            preview = preview,
+            morphPages = pages,
+        )
+    }
+}
+
+@Composable
+private fun BitChordAnimatedCanvasOverlay(
+    carousel: SongCarousel?,
+    preview: Boolean,
+    morphPages: PlayerPages?,
+    modifier: Modifier = Modifier,
+) {
+    if (preview) return
+    val showing = rememberStyleShowing()
+    val obscured = LocalAppContentObscured.current
+    val shown by remember(showing) { derivedStateOf { showing() && !obscured.value } }
+    val animatedCovers by rememberPreference(CanvasThumbnailAnimationKey, defaultValue = true)
+    val wifiOnly by rememberPreference(CanvasWifiOnlyKey, defaultValue = true)
+    val dataSaving = rememberDataSaverActive()
+    if (!shown || !animatedCovers || dataSaving) return
+
+    val context = LocalContext.current
+    val connection = LocalPlayerConnection.current ?: return
+    val trackInfo by connection.uiState.trackInfo.collectAsState()
+    val metadata by connection.mediaMetadata.collectAsState()
+    val durationSec = metadata?.takeIf { it.id == trackInfo.mediaId }?.duration?.takeIf { it > 0 }
+
+    var canvasUrl by remember(trackInfo.mediaId, wifiOnly) { mutableStateOf<String?>(null) }
+    LaunchedEffect(trackInfo.mediaId, trackInfo.title, trackInfo.artist, wifiOnly) {
+        val mediaId = trackInfo.mediaId
+        if (mediaId.isBlank() || trackInfo.title.isBlank() || trackInfo.artist.isBlank()) {
+            canvasUrl = null
+            return@LaunchedEffect
+        }
+        canvasUrl = findPlaybackCanvas(
+            context = context,
+            mediaId = mediaId,
+            title = trackInfo.title,
+            artist = trackInfo.artist,
+            wifiOnly = wifiOnly,
+            durationSec = durationSec,
+            settleMillis = 400L,
+        )?.preferredAnimationUrl
+    }
+
+    val sizeOwner = remember { Any() }
+    var playingSide by remember { mutableIntStateOf(0) }
+    LaunchedEffect(playingSide) { PlayerCanvasPlayback.report(sizeOwner, playingSide) }
+    DisposableEffect(Unit) { onDispose { PlayerCanvasPlayback.report(sizeOwner, 0) } }
+
+    val url = canvasUrl
+    if (url.isNullOrBlank()) return
+
+    val isOpen by remember(morphPages) {
+        derivedStateOf { (morphPages?.flown() ?: 0f) < 0.08f }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val f = morphPages?.flown() ?: 0f
+                val pageFade = (1f - f * 4f).coerceIn(0f, 1f)
+                if (carousel != null) {
+                    val offset = carousel.offsetOfSong(trackInfo.mediaId)
+                    val swipeFade = if (offset == null || abs(offset) >= 1f) 0f else 1f
+                    alpha = pageFade * swipeFade
+                    translationX = (offset ?: 0f) * size.width
+                } else {
+                    alpha = pageFade
+                }
+            },
+    ) {
+        CanvasArtworkPlayer(
+            primaryUrl = url,
+            fallbackUrl = null,
+            isPlaying = isOpen,
+            onPlayingSize = { playingSide = it },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
@@ -1879,83 +2002,89 @@ private fun BitChordLyricStrip(
     val hasAny = currentRow1 != null || !nextLine.isNullOrBlank()
     val targetHeight = when {
         mode == BitChordLyricLines.OFF || !hasAny -> 0.dp
-        mode == BitChordLyricLines.TWO_LINES -> 46.dp
-        else -> 24.dp
+        mode == BitChordLyricLines.TWO_LINES -> 68.dp
+        else -> 46.dp
     }
     val slotHeight by animateDpAsState(targetValue = targetHeight, label = "bcLyricSlot")
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(slotHeight)
-            .then(
-                if (mode != BitChordLyricLines.OFF && hasAny) Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClick,
-                ) else Modifier
-            ),
+            .height(slotHeight),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (mode != BitChordLyricLines.OFF && hasAny) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick,
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                AnimatedContent(
-                    targetState = currentRow1,
-                    contentKey = { row ->
-                        when (row) {
-                            is BitChordLyricRow1.Text -> "t:${row.text}"
-                            is BitChordLyricRow1.Interlude -> "i:${row.startMs}:${row.endMs}"
-                            null -> "n"
-                        }
-                    },
-                    transitionSpec = {
-                        (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(220))) togetherWith
-                            (slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(160)))
-                    },
-                    label = "bcLyricLine1",
-                ) { row1 ->
-                    when (row1) {
-                        is BitChordLyricRow1.Interlude -> BitChordInterludeDots(
-                            startMs = row1.startMs,
-                            endMs = row1.endMs,
-                            positionProvider = positionProvider,
-                            isPlaying = isPlaying,
-                        )
-                        is BitChordLyricRow1.Text -> Text(
-                            text = row1.text,
-                            color = Color.White,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.5.sp,
-                            lineHeight = 19.sp,
-                            letterSpacing = (-0.2).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        null -> Spacer(Modifier.height(19.dp))
-                    }
-                }
-                if (mode == BitChordLyricLines.TWO_LINES) {
-                    Crossfade(
-                        targetState = nextLine.orEmpty(),
-                        animationSpec = tween(220),
-                        label = "bcLyricLine2",
-                    ) { line ->
-                        if (line.isNotBlank()) {
-                            Text(
-                                text = line,
-                                color = Color.White.copy(alpha = 0.42f),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    AnimatedContent(
+                        targetState = currentRow1,
+                        contentKey = { row ->
+                            when (row) {
+                                is BitChordLyricRow1.Text -> "t:${row.text}"
+                                is BitChordLyricRow1.Interlude -> "i:${row.startMs}:${row.endMs}"
+                                null -> "n"
+                            }
+                        },
+                        transitionSpec = {
+                            (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(220))) togetherWith
+                                (slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(160)))
+                        },
+                        label = "bcLyricLine1",
+                    ) { row1 ->
+                        when (row1) {
+                            is BitChordLyricRow1.Interlude -> BitChordInterludeDots(
+                                startMs = row1.startMs,
+                                endMs = row1.endMs,
+                                positionProvider = positionProvider,
+                                isPlaying = isPlaying,
+                            )
+                            is BitChordLyricRow1.Text -> Text(
+                                text = row1.text,
+                                color = Color.White.copy(alpha = 0.94f),
                                 fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.5.sp,
-                                lineHeight = 18.sp,
-                                letterSpacing = (-0.15).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                lineHeight = 19.sp,
+                                letterSpacing = (-0.2).sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.additiveChrome(chrome),
                             )
+                            null -> Spacer(Modifier.height(19.dp))
+                        }
+                    }
+                    if (mode == BitChordLyricLines.TWO_LINES) {
+                        Crossfade(
+                            targetState = nextLine.orEmpty(),
+                            animationSpec = tween(220),
+                            label = "bcLyricLine2",
+                        ) { line ->
+                            if (line.isNotBlank()) {
+                                Text(
+                                    text = line,
+                                    color = Color.White.copy(alpha = 0.24f),
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    letterSpacing = (-0.15).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -2212,27 +2341,56 @@ private fun BitChordTransportRow(
     isPlaying: Boolean,
     preview: Boolean,
     compact: Boolean = false,
+    shuffleOn: Boolean = false,
+    repeatMode: Int = Player.REPEAT_MODE_OFF,
+    showModeButtons: Boolean = false,
     holdSpeedLabel: String? = null,
     onPrevious: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onToggleShuffle: () -> Unit = {},
+    onToggleRepeat: () -> Unit = {},
     onPreviousHoldStart: (() -> Unit)? = null,
     onNextHoldStart: (() -> Unit)? = null,
     onHoldEnd: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
-    val playSize = if (compact) 46.dp else 74.dp
-    val playTouch = if (compact) 56.dp else 92.dp
-    val skipSize = if (compact) 30.dp else PLAYER_SKIP_ICON_SIZE
-    val skipTouch = if (compact) 36.dp else PLAYER_SKIP_ICON_SIZE
+    val playSize = if (showModeButtons) {
+        if (compact) 44.dp else 64.dp
+    } else {
+        if (compact) 46.dp else 74.dp
+    }
+    val playTouch = if (showModeButtons) {
+        if (compact) 52.dp else 76.dp
+    } else {
+        if (compact) 56.dp else 92.dp
+    }
+    val skipSize = if (showModeButtons) {
+        if (compact) 28.dp else 44.dp
+    } else {
+        if (compact) 30.dp else PLAYER_SKIP_ICON_SIZE
+    }
+    val skipTouch = if (showModeButtons) {
+        if (compact) 34.dp else 48.dp
+    } else {
+        if (compact) 36.dp else PLAYER_SKIP_ICON_SIZE
+    }
     val circleDiameter = if (compact) 34.dp else PLAYER_PRESS_CIRCLE_DIAMETER
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround,
+            horizontalArrangement = if (showModeButtons) Arrangement.SpaceBetween else Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (showModeButtons) {
+                BitChordModeButton(
+                    icon = BitChordGlyphs.QueueShuffle,
+                    active = shuffleOn,
+                    interactive = !preview,
+                    onClick = onToggleShuffle,
+                )
+            }
             BitChordTransportButton(
                 iconRes = R.drawable.ic_bitchord_previous,
                 iconSize = skipSize,
@@ -2315,6 +2473,14 @@ private fun BitChordTransportRow(
                     onNext()
                 },
             )
+            if (showModeButtons) {
+                BitChordModeButton(
+                    icon = if (repeatMode == Player.REPEAT_MODE_ONE) BitChordGlyphs.QueueRepeatOne else BitChordGlyphs.QueueRepeat,
+                    active = repeatMode != Player.REPEAT_MODE_OFF,
+                    interactive = !preview,
+                    onClick = onToggleRepeat,
+                )
+            }
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = holdSpeedLabel != null,
@@ -2337,6 +2503,65 @@ private fun BitChordTransportRow(
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BitChordModeButton(
+    icon: ImageVector,
+    active: Boolean,
+    interactive: Boolean,
+    onClick: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 420f),
+        label = "bcModeScale",
+    )
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .then(
+                if (interactive) Modifier.clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                } else Modifier
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) Color.White else Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(20.dp),
+            )
+            if (active) {
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    Modifier
+                        .size(3.5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                )
+            } else {
+                Spacer(Modifier.height(6.5.dp))
             }
         }
     }
@@ -2470,13 +2695,6 @@ private fun BitChordActionRow(
     val hitSize = if (compact) 22.dp else BOTTOM_ACTION_SIZE
     val iconSize = if (compact) 13.dp else BOTTOM_ICON_SIZE
 
-    val badgeIcon = when {
-        repeatMode == Player.REPEAT_MODE_ONE -> BitChordGlyphs.QueueRepeatOne
-        shuffleOn -> BitChordGlyphs.QueueShuffle
-        repeatMode == Player.REPEAT_MODE_ALL -> BitChordGlyphs.QueueRepeat
-        else -> null
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -2544,7 +2762,7 @@ private fun BitChordActionRow(
             }
         }
 
-        // Right: Queue (+ subtle corner badge reflecting active Shuffle/Repeat)
+        // Right: Queue
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -2567,17 +2785,6 @@ private fun BitChordActionRow(
                     .size(iconSize)
                     .vibrantChrome(chrome),
             )
-            if (badgeIcon != null && !compact) {
-                Icon(
-                    imageVector = badgeIcon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 4.dp, end = 4.dp)
-                        .size(12.dp),
-                )
-            }
         }
     }
 }

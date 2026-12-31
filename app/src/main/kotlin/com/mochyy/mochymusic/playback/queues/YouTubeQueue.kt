@@ -21,6 +21,7 @@ class YouTubeQueue(
 ) : Queue {
     private var continuation: String? = null
     private var failedPageLoads = 0
+    private var lastSeedItem: MediaItem? = preloadItem?.toMediaItem()
 
     @Volatile
     var lastQueueChips: List<com.mochyy.mochymusic.module.catalog.QueueChip> = emptyList()
@@ -94,10 +95,21 @@ class YouTubeQueue(
                     }
                     // the song you started from still plays even if you hid it or it's ai, only what youtube adds around it goes
                     val dropped = droppedFromMix()
+                    val filtered = items.filterIndexed { i, item -> i == index || !dropped(item) }
+                    val finalIndex = (index - items.take(index).count(dropped)).coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
+                    val head = if (filtered.isEmpty()) emptyList() else filtered.subList(0, finalIndex + 1)
+                    val upcoming = if (finalIndex + 1 < filtered.size) filtered.subList(finalIndex + 1, filtered.size) else emptyList()
+                    lastSeedItem = filtered.getOrNull(finalIndex) ?: preloadItem?.toMediaItem()
+                    val rankedUpcoming = VerseSmartQueue.rank(
+                        candidates = upcoming,
+                        existingTail = listOfNotNull(filtered.getOrNull(finalIndex)),
+                        seedId = seedId,
+                        seedItem = lastSeedItem,
+                    )
                     return@withContext Queue.Status(
                         title = nextResult.title,
-                        items = items.filterIndexed { i, item -> i == index || !dropped(item) },
-                        mediaItemIndex = index - items.take(index).count(dropped),
+                        items = head + rankedUpcoming,
+                        mediaItemIndex = finalIndex,
                     )
                 } catch (e: Exception) {
                     lastException = e
@@ -169,7 +181,14 @@ class YouTubeQueue(
                     continuation = nextResult.continuation
                     failedPageLoads = 0
                     val items = nextResult.items.map { it.toMediaItem() }
-                    return@withContext if (isMix()) items.filterNot(droppedFromMix()) else items
+                    return@withContext if (isMix()) {
+                        VerseSmartQueue.rank(
+                            candidates = items.filterNot(droppedFromMix()),
+                            seedItem = lastSeedItem,
+                        )
+                    } else {
+                        items
+                    }
                 } catch (e: Exception) {
                     lastException = e
                     if (attempt < MAX_RETRIES) delay(RETRY_DELAY_MS * (attempt + 1))

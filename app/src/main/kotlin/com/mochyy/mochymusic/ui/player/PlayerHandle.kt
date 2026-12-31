@@ -149,7 +149,15 @@ fun PlayerHandle(
     /** False while something else owns the top of the player (the studio). */
     enabled: () -> Boolean,
     modifier: Modifier = Modifier,
+    style: com.mochyy.mochymusic.constants.BitChordHandleStyle = com.mochyy.mochymusic.constants.BitChordHandleStyle.CLASSIC,
 ) {
+    if (style == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) return
+    val isCompact = style == com.mochyy.mochymusic.constants.BitChordHandleStyle.COMPACT
+    val handleLength = if (isCompact) 36.dp else HandleLength
+    val handleThickness = if (isCompact) 3.5.dp else HandleThickness
+    val centreBelowStatusBar = if (isCompact) 6.dp else HandleCentreBelowStatusBar
+    val chevronLength = if (isCompact) 28.dp else ChevronLength
+    val chevronDepth = if (isCompact) 6.dp else ChevronDepth
     val currentEnabled by rememberUpdatedState(enabled)
     val bend = remember { Animatable(0f) }
     var pressed by remember { mutableStateOf(false) }
@@ -174,7 +182,7 @@ fun PlayerHandle(
 
     Box(
         modifier = modifier
-            .offset(y = statusBarTop + HandleCentreBelowStatusBar - HandleTargetHeight / 2)
+            .offset(y = statusBarTop + centreBelowStatusBar - HandleTargetHeight / 2)
             .size(HandleTargetWidth, HandleTargetHeight)
             .onGloballyPositioned {
                 val bounds = it.boundsInWindow()
@@ -200,21 +208,28 @@ fun PlayerHandle(
                 }
             }
             .graphicsLayer {
-                alpha = if (currentEnabled()) state.alpha.value else 0f
+                alpha = if (!currentEnabled()) {
+                    0f
+                } else if (isCompact) {
+                    val normalized = ((state.alpha.value - HandleIdleAlpha) / (HandleActiveAlpha - HandleIdleAlpha)).coerceIn(0f, 1f)
+                    normalized * 0.42f
+                } else {
+                    state.alpha.value
+                }
                 // one stroke: its alpha can go on the paint, with no layer of its own
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .drawWithCache {
                 val path = Path()
                 val stroke = Stroke(
-                    width = HandleThickness.toPx(),
+                    width = handleThickness.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 )
                 // Half the length between the cap centres, for the bar and for the chevron.
-                val barHalf = (HandleLength - HandleThickness).toPx() / 2f
-                val chevronHalf = (ChevronLength - HandleThickness).toPx() / 2f
-                val depthPx = ChevronDepth.toPx()
+                val barHalf = (handleLength - handleThickness).toPx() / 2f
+                val chevronHalf = (chevronLength - handleThickness).toPx() / 2f
+                val depthPx = chevronDepth.toPx()
                 onDrawBehind { drawBendingBar(path, bend.value, barHalf, chevronHalf, depthPx, stroke, color) }
             },
     )

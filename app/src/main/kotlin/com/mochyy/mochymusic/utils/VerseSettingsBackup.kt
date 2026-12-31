@@ -13,6 +13,7 @@ import com.mochyy.mochymusic.constants.AutoExportQualityFilterKey
 import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
 import com.mochyy.mochymusic.constants.BitChordDoubleTapActionKey
+import com.mochyy.mochymusic.constants.BitChordHandleStyleKey
 import com.mochyy.mochymusic.constants.BitChordLikeIconKey
 import com.mochyy.mochymusic.constants.BitChordLyricLinesKey
 import com.mochyy.mochymusic.constants.BitChordShowOutputNameKey
@@ -26,6 +27,7 @@ import com.mochyy.mochymusic.constants.InfiniteQueueKey
 import com.mochyy.mochymusic.constants.OfflineModeKey
 import com.mochyy.mochymusic.constants.PlayerStyleKey
 import com.mochyy.mochymusic.constants.RotateProvidersKey
+import com.mochyy.mochymusic.constants.VerseSmartQueueKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -45,6 +47,7 @@ object VerseSettingsBackup {
         FastStartUpgradeKey,
         OfflineModeKey,
         InfiniteQueueKey,
+        VerseSmartQueueKey,
     )
 
     private val stringKeys = listOf(
@@ -55,6 +58,7 @@ object VerseSettingsBackup {
         BitChordLikeIconKey,
         BitChordSwipeUpActionKey,
         BitChordDoubleTapActionKey,
+        BitChordHandleStyleKey,
         AutoExportQualityFilterKey,
         AutoExportFolderLayoutKey,
     )

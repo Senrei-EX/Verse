@@ -510,6 +510,10 @@ private fun PlayerSheet(
     var styleQueueCovered by remember { mutableStateOf(false) }
     val stylePages = remember { com.mochyy.mochymusic.ui.player.styles.PlayerPages() }
     val styleCoveredNow = remember { { styleCovered || styleQueueCovered } }
+    val bitChordHandleStyle by rememberEnumPreference(
+        com.mochyy.mochymusic.constants.BitChordHandleStyleKey,
+        com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN,
+    )
     val bitChordSwipeUpAction by rememberEnumPreference(
         com.mochyy.mochymusic.constants.BitChordSwipeUpActionKey,
         com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS,
@@ -1394,6 +1398,7 @@ private fun PlayerSheet(
                     sheet = state,
                     statusBarTop = 0.dp,
                     enabled = { !studio.engaged },
+                    style = if (playerStyle == PlayerStyle.BITCHORD) bitChordHandleStyle else com.mochyy.mochymusic.constants.BitChordHandleStyle.CLASSIC,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 return@BottomSheet
@@ -1911,6 +1916,7 @@ private fun PlayerSheet(
                 sheet = state,
                 statusBarTop = statusBarTopInset,
                 enabled = { !studio.engaged },
+                style = if (playerStyle == PlayerStyle.BITCHORD) bitChordHandleStyle else com.mochyy.mochymusic.constants.BitChordHandleStyle.CLASSIC,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }

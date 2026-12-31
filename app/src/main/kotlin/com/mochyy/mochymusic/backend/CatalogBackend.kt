@@ -193,7 +193,7 @@ object CatalogBackend {
         _activeProviderName.value = module?.info?.name
         val supportsMoods = module?.choices?.any { it.id == "queue_moods" } == true
         _queueMoodsSupported.value = supportsMoods
-        _queueMoodsEnabled.value = supportsMoods && picks["queue_moods"] == "on"
+        _queueMoodsEnabled.value = supportsMoods && picks["queue_moods"] != "off"
         if (module != null) {
             pushConfig()
             module.currentVisitorData()?.takeIf { it.isNotBlank() }?.let { visitorData = it }

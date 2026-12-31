@@ -32,8 +32,13 @@ internal fun LinkOutputRow(link: DevicesLink, device: PairedDevice, steered: Boo
         detail = stringResource(if (steered) R.string.ps_device_link_playing_there else R.string.ps_device_link_play_there),
         icon = device.kind.icon,
         selected = steered,
-        onClick = {
-            if (!steered) {
+        onClick = {},
+        actionLabel = stringResource(if (steered) R.string.verse_device_disconnect else R.string.verse_device_connect),
+        actionPrimary = !steered,
+        onActionClick = {
+            if (steered) {
+                link.remote.bringPlaybackHere()
+            } else {
                 link.remote.start(device, handOver = true)
             }
         },

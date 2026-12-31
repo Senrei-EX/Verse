@@ -346,4 +346,28 @@
     <string name="verse_translate_endpoint_url">Endpoint URL</string>
     <string name="verse_translate_url_missing_hint">Enter an endpoint URL to use OpenAI Compatible; Google Translate is used until then.</string>
     <string name="verse_translate_rate_limited">Google Translate rate-limited (HTTP 429). Try again later or configure an AI API key.</string>
+    <!-- Verse Smart Queue, compact handle, queue tools, and playlist deduplication -->
+    <string name="ps_bitchord_handle_caption">Top drag handle</string>
+    <string name="ps_bitchord_handle_compact">Compact (Auto-hide)</string>
+    <string name="ps_bitchord_handle_compact_desc">Slim 36dp pill that fades away when idle so cover art stays clean</string>
+    <string name="ps_bitchord_handle_hidden">Hidden</string>
+    <string name="ps_bitchord_handle_hidden_desc">No top bar over the cover (swipe down anywhere to close)</string>
+    <string name="ps_bitchord_handle_classic">Classic</string>
+    <string name="ps_bitchord_handle_classic_desc">Original wide drag bar</string>
+    <string name="verse_smart_queue_subtitle">Smart Queue · Similar &amp; balanced picks</string>
+    <string name="verse_queue_refresh">Refresh</string>
+    <string name="verse_queue_refreshed">Smart Queue refreshed</string>
+    <string name="verse_queue_search_hint">Filter queue by title or artist</string>
+    <string name="verse_queue_clear_upcoming">Clear</string>
+    <string name="verse_queue_cleared_upcoming">Cleared upcoming tracks</string>
+    <string name="verse_playlist_remove_duplicates">Remove duplicates</string>
+    <string name="verse_playlist_remove_duplicates_desc">Remove %1$d duplicate tracks from this playlist</string>
+    <string name="verse_playlist_duplicates_removed">Removed %1$d duplicate tracks</string>
+    <!-- Verse explicit output connect flow -->
+    <string name="verse_device_connect_another">Connect to another device</string>
+    <string name="verse_device_connect_another_desc">Scan Cast speakers, TVs &amp; paired devices</string>
+    <string name="verse_device_stop_scan">Stop scan</string>
+    <string name="verse_device_connect">Connect</string>
+    <string name="verse_device_disconnect">Disconnect</string>
+    <string name="verse_device_scanning_hint">Scanning for nearby devices…</string>
 </resources>

@@ -382,12 +382,29 @@ object LyricsTranslationHelper {
                     }
 
                     Timber.d("Streaming collection complete. hasError=$hasError, translatedLines=${translatedLines?.size}")
-                    if (hasError) {
-                        Result.failure(Exception(errorMessage))
-                    } else if (translatedLines != null) {
-                        Result.success(translatedLines)
+                    val streamed = translatedLines
+                    if (!hasError && streamed != null) {
+                        Result.success(streamed)
                     } else {
-                        Result.failure(Exception(context.getString(com.mochyy.mochymusic.R.string.s3_translate_no_received)))
+                        val isAuthOrRateLimit = errorMessage.contains("HTTP 401") ||
+                            errorMessage.contains("HTTP 403") ||
+                            errorMessage.contains("HTTP 429")
+                        if (!isAuthOrRateLimit) {
+                            Timber.w("Streaming translation failed ($errorMessage), retrying non-streaming")
+                            OpenRouterService.translate(
+                                text = fullText,
+                                targetLanguage = fullLanguageName,
+                                apiKey = apiKey,
+                                baseUrl = chatUrl,
+                                model = chatModel,
+                                mode = mode,
+                                extraInstructions = extraInstructions,
+                            )
+                        } else {
+                            Result.failure(
+                                Exception(errorMessage.ifBlank { context.getString(com.mochyy.mochymusic.R.string.s3_translate_no_received) }),
+                            )
+                        }
                     }
                 } else {
                     Timber.d("Using non-streaming for translation")

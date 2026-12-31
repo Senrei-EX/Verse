@@ -103,6 +103,7 @@ fun PlaylistMenu(
     }
 
     val remoteIds = remember(songs) { songs.filterNot { it.song.isLocal || it.song.localUri != null }.map { it.id } }
+    val duplicateCount = remember(songs) { (songs.size - songs.distinctBy { it.id }.size).coerceAtLeast(0) }
     val downloadState = rememberSongsDownloadState(remoteIds)
 
     val editable: Boolean = playlist.playlist.isEditable == true
@@ -532,6 +533,42 @@ fun PlaylistMenu(
                                             appContext.getString(R.string.verse_export_collection_none)
                                         }
                                         com.mochyy.mochymusic.ui.component.TopToaster.show(msg)
+                                    }
+                                }
+                            )
+                        )
+                    }
+                    if (editable && autoPlaylist != true && downloadPlaylist != true && duplicateCount > 0) {
+                        add(
+                            Material3MenuItemData(
+                                title = { Text(text = stringResource(R.string.verse_playlist_remove_duplicates)) },
+                                description = { Text(text = stringResource(R.string.verse_playlist_remove_duplicates_desc, duplicateCount)) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.delete),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    val appContext = context.applicationContext
+                                    onDismiss()
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        val maps = database.playlistSongMaps(currentPlaylist.id, 0)
+                                        val seen = HashSet<String>(maps.size)
+                                        var removed = 0
+                                        database.transaction {
+                                            for (map in maps) {
+                                                if (!seen.add(map.songId)) {
+                                                    delete(map)
+                                                    removed++
+                                                }
+                                            }
+                                        }
+                                        if (removed > 0) {
+                                            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                                appContext.getString(R.string.verse_playlist_duplicates_removed, removed),
+                                            )
+                                        }
                                     }
                                 }
                             )

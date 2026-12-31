@@ -53,14 +53,28 @@ object QueueRecommendations {
         return emptyList()
     }
 
-    // songs by the same artists you keep in your library, then what you've been playing lately, in a light shuffle so it doesn't loop the same order
+    // songs by the same artists you keep in your library, then script-matched recent picks so library fallback doesn't jump across unrelated styles
     private suspend fun fromLibrary(database: MusicDatabase, seed: MediaMetadata?): List<MediaItem> = withContext(Dispatchers.IO) {
         val byArtist = seed?.artists.orEmpty().mapNotNull { it.id }.take(2).flatMap { id ->
             runCatching { database.artistSongsByPlayTimeAsc(id).first() }.getOrDefault(emptyList())
+        }.filter { it.id != seed?.id }.distinctBy { it.id }
+        if (byArtist.size >= 8) {
+            return@withContext byArtist.shuffled().take(LocalBatch).map { it.toMediaItem() }
+        }
+        val seedScript = seed?.let {
+            VerseSmartQueue.scriptFamilyOf(it.title, it.artists.firstOrNull()?.name)
         }
         val recent = runCatching { database.quickPicks().first() }.getOrDefault(emptyList())
-        (byArtist.shuffled() + recent.shuffled())
             .filter { it.id != seed?.id }
+        val orderedRecent = if (seedScript != null && seedScript != VerseSmartQueue.ScriptFamily.LATIN) {
+            val (sameScript, otherScript) = recent.partition {
+                VerseSmartQueue.scriptFamilyOf(it.title, it.artists.firstOrNull()?.name) == seedScript
+            }
+            sameScript.shuffled() + otherScript.shuffled()
+        } else {
+            recent.shuffled()
+        }
+        (byArtist.shuffled() + orderedRecent)
             .distinctBy { it.id }
             .take(LocalBatch)
             .map { it.toMediaItem() }

@@ -877,6 +877,9 @@ enum class BitChordSwipeUpAction { LYRICS, QUEUE, STREAM_INFO, OFF }
 enum class BitChordDoubleTapAction { LIKE, PLAY_PAUSE, OFF }
 val BitChordSwipeUpActionKey = stringPreferencesKey("bitchordSwipeUpAction")
 val BitChordDoubleTapActionKey = stringPreferencesKey("bitchordDoubleTapAction")
+enum class BitChordHandleStyle { COMPACT, HIDDEN, CLASSIC }
+val BitChordHandleStyleKey = stringPreferencesKey("bitchordHandleStyle")
+val VerseSmartQueueKey = booleanPreferencesKey("verseSmartQueue")
 
 // lock screen players picked from the lock screen side of the selector pill; OFF keeps the phone's own lock screen
 enum class LockScreenStyle(@StringRes val displayNameRes: Int, @StringRes val selectorNameRes: Int) {

@@ -174,8 +174,8 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
 
                 while (reader.readLine().also { line = it } != null) {
                     line?.let { currentLine ->
-                        if (currentLine.startsWith("data: ")) {
-                            val data = currentLine.substring(6)
+                        if (currentLine.startsWith("data:")) {
+                            val data = currentLine.removePrefix("data:").trim()
                             if (data == "[DONE]") {
                                 Timber.d("Streaming complete, received $chunkCount chunks")
 
@@ -189,6 +189,17 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                                     Timber.e(error, "Failed to parse translation")
                                     emit(StreamChunk.Error(error.message ?: App.string(R.string.s3_translate_parsing_failed)))
                                 }
+                                return@flow
+                            }
+
+                            val midStreamError = try {
+                                val errObj = json.parseToJsonElement(data).jsonObject
+                                errObj["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (!midStreamError.isNullOrBlank()) {
+                                emit(StreamChunk.Error(App.string(R.string.s3_translate_failed_reason, midStreamError)))
                                 return@flow
                             }
 
@@ -229,53 +240,9 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
     }.flowOn(Dispatchers.IO)
 
     private fun parseTranslationContent(content: String, expectedLineCount: Int): Result<List<String>> {
-        var translatedLines: List<String>? = null
-
-        try {
-            val jsonArray = JSONArray(content.trim())
-            translatedLines = (0 until jsonArray.length()).map { jsonArray.optString(it) }
-        } catch (e: Exception) {
-
-            var cleanedContent = content.replace("```json", "").replace("```", "").trim()
-
-            try {
-                val jsonArray = JSONArray(cleanedContent)
-                translatedLines = (0 until jsonArray.length()).map { jsonArray.optString(it) }
-            } catch (e2: Exception) {
-
-                val startIdx = cleanedContent.indexOf('[')
-                val endIdx = cleanedContent.lastIndexOf(']')
-
-                if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
-                    val jsonString = cleanedContent.substring(startIdx, endIdx + 1)
-                    try {
-                        val jsonArray = JSONArray(jsonString)
-                        translatedLines = (0 until jsonArray.length()).map { jsonArray.optString(it) }
-                    } catch (e3: Exception) {
-
-                        translatedLines = cleanedContent.lines()
-                            .filter { it.trim().isNotEmpty() }
-                            .map { it.trim().removeSurrounding("\"").removeSurrounding("'") }
-                    }
-                }
-            }
-        }
-
-        if (translatedLines == null) {
-            return Result.failure(Exception(App.string(R.string.s3_translate_parse_failed)))
-        }
-
-        return when {
-            translatedLines.size == expectedLineCount -> Result.success(translatedLines)
-            translatedLines.size > expectedLineCount -> Result.success(translatedLines.take(expectedLineCount))
-            else -> {
-                val paddedLines = translatedLines.toMutableList()
-                while (paddedLines.size < expectedLineCount) {
-                    paddedLines.add("")
-                }
-                Result.success(paddedLines)
-            }
-        }
+        val parsed = OpenRouterService.parseAiTranslationLines(content, expectedLineCount)
+            ?: return Result.failure(Exception(App.string(R.string.s3_translate_parse_failed)))
+        return Result.success(parsed)
     }
 
     sealed class StreamChunk {

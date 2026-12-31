@@ -704,6 +704,10 @@ class PlayerConnection(
 
     fun selectQueueMood(chip: com.mochyy.mochymusic.module.catalog.QueueChip) = service.selectQueueMood(chip)
 
+    fun refreshSmartQueue() = service.refreshSmartQueue()
+
+    fun clearUpcomingQueue() = service.clearUpcomingQueue()
+
     fun playNext(item: MediaItem) = playNext(listOf(item))
 
     fun playNext(items: List<MediaItem>) {
@@ -850,6 +854,11 @@ class PlayerConnection(
             return
         }
         val first = removed.first().second
+        removed.forEach { (idx, item) ->
+            if (idx > current) {
+                com.mochyy.mochymusic.playback.queues.VerseSmartQueue.onQueueItemDismissed(item)
+            }
+        }
         TopToaster.show(
             text = if (removed.size == 1) {
                 context.getString(

@@ -148,7 +148,33 @@ fun QueueScreen(
     var localRows by remember { mutableStateOf<List<QueueRow>?>(null) }
     var draggingSection by remember { mutableStateOf<QueueSection?>(null) }
     var awaitingCommit by remember { mutableStateOf(false) }
-    val rows = localRows ?: playerRows
+    var searchingQueue by remember { mutableStateOf(false) }
+    var queueQuery by remember { mutableStateOf("") }
+    val rawRows = localRows ?: playerRows
+    val rows = remember(rawRows, queueQuery, searchingQueue) {
+        if (!searchingQueue || queueQuery.isBlank()) {
+            rawRows
+        } else {
+            val needle = queueQuery.trim().lowercase()
+            val out = ArrayList<QueueRow>()
+            var pendingHeader: QueueRow.Header? = null
+            for (row in rawRows) {
+                when (row) {
+                    is QueueRow.Header -> pendingHeader = row
+                    is QueueRow.Song -> {
+                        if (row.item.title.lowercase().contains(needle) || row.item.artist.lowercase().contains(needle)) {
+                            pendingHeader?.let { out.add(it); pendingHeader = null }
+                            out.add(row)
+                        }
+                    }
+                    QueueRow.Empty -> Unit
+                }
+            }
+            out
+        }
+    }
+    val hasNextSection = remember(rows) { rows.any { it is QueueRow.Header && it.section == QueueSection.NEXT_IN_QUEUE } }
+    val hasUpcomingSongs = remember(queueItems, currentIndex) { currentIndex >= 0 && currentIndex + 1 < queueItems.size }
 
     // The committed order comes back from the player as a new playerRows: switch back to it then.
     LaunchedEffect(playerRows) {
@@ -266,6 +292,17 @@ fun QueueScreen(
             )
             Spacer(modifier = Modifier.weight(1f))
             PressScaleActionButton(
+                icon = if (searchingQueue) R.drawable.close else R.drawable.search_outline,
+                tint = if (searchingQueue) Color.White else Color.White.copy(alpha = 0.85f),
+                containerColor = if (searchingQueue) ButtonLit else ButtonFill,
+                onClick = {
+                    searchingQueue = !searchingQueue
+                    if (!searchingQueue) queueQuery = ""
+                },
+                hasShadow = false,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            PressScaleActionButton(
                 icon = if (trackInfo.liked) R.drawable.ic_untitled_heart else R.drawable.ic_untitled_heart_unfill,
                 tint = if (trackInfo.liked) Color.White else Color.White.copy(alpha = 0.85f),
                 containerColor = if (trackInfo.liked) ButtonLit else ButtonFill,
@@ -281,7 +318,38 @@ fun QueueScreen(
             )
         }
 
-        // Pack-driven YouTube Music Up Next mood filters (disabled by default in mochy-essentials; hidden when disabled or unsupported)
+        if (searchingQueue) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = LyricsHeaderArtX, end = PlayerHorizontalPadding, bottom = 8.dp)
+                    .height(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .padding(horizontal = 14.dp),
+            ) {
+                if (queueQuery.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.verse_queue_search_hint),
+                        color = Color.White.copy(alpha = 0.45f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = queueQuery,
+                    onValueChange = { queueQuery = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // Pack-driven YouTube Music Up Next mood filters (enabled by default in Verse)
         val queueMoodsEnabled by com.mochyy.mochymusic.backend.CatalogBackend.queueMoodsEnabled.collectAsState()
         val queueMoodChips by playerConnection.queueMoodChips.collectAsState()
         val queueMoodLoading by playerConnection.queueMoodLoading.collectAsState()
@@ -404,11 +472,17 @@ fun QueueScreen(
                     is QueueRow.Header -> QueueSectionHeader(
                         section = row.section,
                         queueTitle = queueTitle,
+                        showClearUpcoming = hasUpcomingSongs && (
+                            (row.section == QueueSection.NEXT_IN_QUEUE && hasNextSection) ||
+                                (row.section == QueueSection.CONTINUE && !hasNextSection)
+                        ),
                         onClearHistory = {
                             playerConnection.removeQueueItems(
-                                rows.mapNotNull { (it as? QueueRow.Song)?.takeIf { song -> song.section == QueueSection.HISTORY }?.item?.uid }
+                                rawRows.mapNotNull { (it as? QueueRow.Song)?.takeIf { song -> song.section == QueueSection.HISTORY }?.item?.uid }
                             )
                         },
+                        onClearUpcoming = { playerConnection.clearUpcomingQueue() },
+                        onRefreshSmartQueue = { playerConnection.refreshSmartQueue() },
                         modifier = Modifier.animateItem().then(enter),
                     )
 
@@ -428,6 +502,7 @@ fun QueueScreen(
                         modifier = enter,
                         // only rows of the section being dragged in take part, so a song can't be dropped into another section or into history by dragging past a header
                         enabled = row.section.reorderable &&
+                            (!searchingQueue || queueQuery.isBlank()) &&
                             (draggingSection == null || draggingSection == row.section),
                     ) { isDragging ->
                         val uid = row.item.uid
@@ -592,7 +667,10 @@ private fun precedingUid(rows: List<QueueRow>, index: Int, currentUid: Int?): In
 private fun QueueSectionHeader(
     section: QueueSection,
     queueTitle: String?,
+    showClearUpcoming: Boolean = false,
     onClearHistory: () -> Unit,
+    onClearUpcoming: () -> Unit = {},
+    onRefreshSmartQueue: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val title = when (section) {
@@ -603,7 +681,11 @@ private fun QueueSectionHeader(
         QueueSection.AUTOPLAY -> stringResource(R.string.pc_queue_autoplay)
     }
     val fromTitle = queueTitle?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.pc_queue_from, it) }
-    val similar = stringResource(R.string.pc_queue_similar)
+    val similar = if (com.mochyy.mochymusic.playback.queues.VerseSmartQueue.enabled) {
+        stringResource(R.string.verse_smart_queue_subtitle)
+    } else {
+        stringResource(R.string.pc_queue_similar)
+    }
     val subtitle = when (section) {
         QueueSection.HISTORY, QueueSection.NOW_PLAYING, QueueSection.NEXT_IN_QUEUE -> null
         QueueSection.CONTINUE -> fromTitle
@@ -635,18 +717,57 @@ private fun QueueSectionHeader(
                 )
             }
         }
-        if (section == QueueSection.HISTORY) {
-            Text(
-                text = stringResource(R.string.clear),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .clickable(onClick = onClearHistory)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-            )
+        when {
+            section == QueueSection.HISTORY -> {
+                Text(
+                    text = stringResource(R.string.clear),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable(onClick = onClearHistory)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+            section == QueueSection.AUTOPLAY -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable(onClick = onRefreshSmartQueue)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.refresh),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.verse_queue_refresh),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.85f),
+                    )
+                }
+            }
+            showClearUpcoming -> {
+                Text(
+                    text = stringResource(R.string.verse_queue_clear_upcoming),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable(onClick = onClearUpcoming)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
         }
     }
 }

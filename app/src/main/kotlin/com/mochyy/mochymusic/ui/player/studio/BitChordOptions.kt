@@ -12,6 +12,8 @@ import com.mochyy.mochymusic.constants.BitChordCoverMode
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
 import com.mochyy.mochymusic.constants.BitChordDoubleTapAction
 import com.mochyy.mochymusic.constants.BitChordDoubleTapActionKey
+import com.mochyy.mochymusic.constants.BitChordHandleStyle
+import com.mochyy.mochymusic.constants.BitChordHandleStyleKey
 import com.mochyy.mochymusic.constants.BitChordLikeIcon
 import com.mochyy.mochymusic.constants.BitChordLikeIconKey
 import com.mochyy.mochymusic.constants.BitChordLyricLines
@@ -31,6 +33,7 @@ import com.mochyy.mochymusic.utils.rememberPreference
 @Composable
 internal fun ColumnScope.BitChordOptions() {
     var coverMode by rememberEnumPreference(BitChordCoverModeKey, BitChordCoverMode.FULL_BLEED)
+    var handleStyle by rememberEnumPreference(BitChordHandleStyleKey, BitChordHandleStyle.HIDDEN)
     var backdropMode by rememberEnumPreference(BitChordBackdropModeKey, BitChordBackdropMode.ARTWORK_MESH)
     var lyricLines by rememberEnumPreference(BitChordLyricLinesKey, BitChordLyricLines.TWO_LINES)
     var likeIcon by rememberEnumPreference(BitChordLikeIconKey, BitChordLikeIcon.STAR)
@@ -63,6 +66,16 @@ internal fun ColumnScope.BitChordOptions() {
                 selected = coverMode == option,
                 onClick = { coverMode = option },
                 caption = if (index == 0) stringResource(R.string.ps_bitchord_cover_caption) else null,
+                compact = true,
+            ) {
+                TwoLines(stringResource(option.titleRes), stringResource(option.descRes))
+            }
+        }
+        BitChordHandleStyle.entries.forEachIndexed { index, option ->
+            OptionRow(
+                selected = handleStyle == option,
+                onClick = { handleStyle = option },
+                caption = if (index == 0) stringResource(R.string.ps_bitchord_handle_caption) else null,
                 compact = true,
             ) {
                 TwoLines(stringResource(option.titleRes), stringResource(option.descRes))
@@ -133,7 +146,7 @@ internal fun ColumnScope.BitChordOptions() {
                 description = stringResource(R.string.ps_bitchord_volume_desc),
                 icon = R.drawable.volume_up,
                 key = BitChordShowVolumeBarKey,
-                default = true,
+                default = false,
             ),
         )
         SwitchRow(
@@ -246,4 +259,18 @@ private val BitChordDoubleTapAction.descRes: Int
         BitChordDoubleTapAction.LIKE -> R.string.ps_bitchord_dtap_like_desc
         BitChordDoubleTapAction.PLAY_PAUSE -> R.string.ps_bitchord_dtap_play_desc
         BitChordDoubleTapAction.OFF -> R.string.ps_bitchord_dtap_off_desc
+    }
+
+private val BitChordHandleStyle.titleRes: Int
+    get() = when (this) {
+        BitChordHandleStyle.COMPACT -> R.string.ps_bitchord_handle_compact
+        BitChordHandleStyle.HIDDEN -> R.string.ps_bitchord_handle_hidden
+        BitChordHandleStyle.CLASSIC -> R.string.ps_bitchord_handle_classic
+    }
+
+private val BitChordHandleStyle.descRes: Int
+    get() = when (this) {
+        BitChordHandleStyle.COMPACT -> R.string.ps_bitchord_handle_compact_desc
+        BitChordHandleStyle.HIDDEN -> R.string.ps_bitchord_handle_hidden_desc
+        BitChordHandleStyle.CLASSIC -> R.string.ps_bitchord_handle_classic_desc
     }

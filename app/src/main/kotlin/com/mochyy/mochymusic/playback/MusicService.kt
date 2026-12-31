@@ -501,6 +501,10 @@ class MusicService :
 
     // the settings cache lags a moment behind a write, so the service trusts what was just set until it catches up
     private var pendingInfiniteQueue: Boolean? = null
+    // Smart Queue session tracking (skips vs completions)
+    private var lastSmartTrackItem: MediaItem? = null
+    private var lastSmartTrackStartedAtMs: Long = 0L
+    private var lastSmartTrackDurationMs: Long = 0L
     // the queue is a radio someone asked for with Start radio, so it never runs dry with autoplay off
     private var radioByChoice = false
 
@@ -1439,6 +1443,10 @@ class MusicService :
                 val attributes = musicAttributes(block)
                 if (player.audioAttributes != attributes) player.setAudioAttributes(attributes, false)
             }
+        }
+
+        dataStore.data.map { it[com.mochyy.mochymusic.constants.VerseSmartQueueKey] ?: true }.distinctUntilChanged().collect(scope) { on ->
+            com.mochyy.mochymusic.playback.queues.VerseSmartQueue.enabled = on
         }
 
         playerVolume.debounce(1000).collect(scope) { volume ->
@@ -2993,12 +3001,20 @@ class MusicService :
         val queued = HashSet<String>()
         for (i in 0 until player.mediaItemCount) queued += player.getMediaItemAt(i).mediaId
         val hideAi = AiMusicFilter.isOn
-        return com.mochyy.mochymusic.playback.queues.QueueRecommendations.next(
+        val found = com.mochyy.mochymusic.playback.queues.QueueRecommendations.next(
             context = this,
             database = database,
             seed = player.currentMetadata,
             keep = { items -> items.filter { it.mediaId !in queued && !RecommendationFilter.unwanted(it) && !(hideAi && AiMusicFilter.looksAi(it)) } },
             catalog = ::loadCatalogRadio,
+        )
+        val tail = ((player.mediaItemCount - 2).coerceAtLeast(0) until player.mediaItemCount)
+            .map { player.getMediaItemAt(it) }
+        return com.mochyy.mochymusic.playback.queues.VerseSmartQueue.rank(
+            candidates = found,
+            existingTail = tail,
+            seedId = player.currentMediaItem?.mediaId,
+            seedItem = player.currentMediaItem,
         )
     }
 
@@ -3244,8 +3260,14 @@ class MusicService :
                         noVideo.ifEmpty { noExplicit }.distinctBy { it.mediaId }
                     }
                 if (filtered.isNotEmpty()) {
+                    val ranked = com.mochyy.mochymusic.playback.queues.VerseSmartQueue.rank(
+                        candidates = filtered,
+                        existingTail = listOfNotNull(player.currentMediaItem),
+                        seedId = currentId,
+                        seedItem = player.currentMediaItem,
+                    )
                     removeUpcomingExceptManual()
-                    player.addMediaItems(player.mediaItemCount, filtered)
+                    player.addMediaItems(player.mediaItemCount, ranked)
                     if (player.shuffleModeEnabled) {
                         val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
                         applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
@@ -3260,6 +3282,50 @@ class MusicService :
             } finally {
                 queueMoodLoading.value = false
             }
+        }
+    }
+
+    fun refreshSmartQueue() {
+        if (!playerInitialized.value) return
+        queueMoodJob?.cancel()
+        removeUpcomingExceptManual()
+        infiniteSource = null
+        usedInfiniteSeeds.clear()
+        val generation = queueGeneration
+        queueMoodJob = scope.launch(SilentHandler) {
+            val raw = loadInfiniteQueueItems()
+            if (generation != queueGeneration || raw.isEmpty()) return@launch
+            val ranked = com.mochyy.mochymusic.playback.queues.VerseSmartQueue.rank(
+                candidates = raw,
+                existingTail = listOfNotNull(player.currentMediaItem),
+                seedId = player.currentMediaItem?.mediaId,
+                seedItem = player.currentMediaItem,
+                randomizeTies = true,
+            )
+            player.addMediaItems(player.mediaItemCount, ranked)
+            if (player.shuffleModeEnabled) {
+                val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
+                applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+            }
+            if (dataStore.get(PersistentQueueKey, true)) saveQueueToDisk()
+            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                getString(R.string.verse_queue_refreshed),
+                iconRes = R.drawable.refresh,
+            )
+        }
+    }
+
+    fun clearUpcomingQueue() {
+        if (!playerInitialized.value) return
+        val start = player.currentMediaItemIndex + 1
+        val count = player.mediaItemCount
+        if (start in 1 until count) {
+            player.removeMediaItems(start, count)
+            if (dataStore.get(PersistentQueueKey, true)) saveQueueToDisk()
+            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                getString(R.string.verse_queue_cleared_upcoming),
+                iconRes = R.drawable.queue_music,
+            )
         }
     }
 
@@ -3478,6 +3544,10 @@ class MusicService :
             val songToToggle = currentSong.first()
             songToToggle?.let {
                 val song = it.song.toggleLike()
+                com.mochyy.mochymusic.playback.queues.VerseSmartQueue.onArtistLiked(
+                    it.artists.firstOrNull()?.name,
+                    song.liked,
+                )
                 database.query {
                     update(song)
                     syncUtils.likeSong(song)
@@ -3667,6 +3737,18 @@ class MusicService :
         mediaItem: MediaItem?,
         reason: Int,
     ) {
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        if (lastSmartTrackItem != null && lastSmartTrackStartedAtMs > 0L) {
+            com.mochyy.mochymusic.playback.queues.VerseSmartQueue.onTrackTransition(
+                prevItem = lastSmartTrackItem,
+                playedMs = (nowElapsed - lastSmartTrackStartedAtMs).coerceAtLeast(0L),
+                durationMs = lastSmartTrackDurationMs,
+                reason = reason,
+            )
+        }
+        lastSmartTrackItem = mediaItem
+        lastSmartTrackStartedAtMs = nowElapsed
+        lastSmartTrackDurationMs = mediaItem?.metadata?.duration?.takeIf { it > 0 }?.times(1000L) ?: 0L
         clearStreamFailure()
         // A delayed retry must never seek or restart the next item.
         retryJob?.cancel()

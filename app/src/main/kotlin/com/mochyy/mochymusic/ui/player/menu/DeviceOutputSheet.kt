@@ -131,10 +131,15 @@ fun DeviceOutputSheet(onDismiss: () -> Unit) {
     val linkOutputs = rememberLinkOutputs(link)
     val steeringId = steering?.id
     val playingHere = steeringId == null && !isCasting
+    var showOtherDevices by remember { mutableStateOf(isCasting || steeringId != null) }
 
-    // receivers are only looked for while this is open: discovery keeps the wifi radio busy
-    DisposableEffect(cast) {
-        cast?.startDiscovery()
+    // receivers are only looked for once the user explicitly asks to connect to another device
+    DisposableEffect(cast, showOtherDevices) {
+        if (showOtherDevices) {
+            cast?.startDiscovery()
+        } else {
+            cast?.stopDiscovery()
+        }
         onDispose { cast?.stopDiscovery() }
     }
 
@@ -224,9 +229,40 @@ fun DeviceOutputSheet(onDismiss: () -> Unit) {
                 }
             }
 
-            if (castTargets.isNotEmpty() || isCasting || linkOutputs.isNotEmpty()) {
+            if (!showOtherDevices) {
                 Spacer(modifier = Modifier.height(22.dp))
-                SectionLabel(stringResource(R.string.ps_device_other_devices))
+                DeviceRow(
+                    label = stringResource(R.string.verse_device_connect_another),
+                    detail = stringResource(R.string.verse_device_connect_another_desc),
+                    icon = Icons.Rounded.Cast,
+                    onClick = { showOtherDevices = true },
+                )
+            } else {
+                Spacer(modifier = Modifier.height(22.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ps_device_other_devices),
+                        color = Color(0xFF8A8A8A),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (!isCasting && steeringId == null) {
+                        Text(
+                            text = stringResource(R.string.verse_device_stop_scan),
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showOtherDevices = false }
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     linkOutputs.forEach { device -> LinkOutputRow(link, device, steered = device.id == steeringId) }
                     if (isCasting) {
@@ -235,7 +271,10 @@ fun DeviceOutputSheet(onDismiss: () -> Unit) {
                             detail = stringResource(R.string.ps_device_casting_here),
                             icon = Icons.Rounded.CastConnected,
                             selected = true,
-                            onClick = { cast?.disconnect() },
+                            onClick = {},
+                            actionLabel = stringResource(R.string.verse_device_disconnect),
+                            actionPrimary = false,
+                            onActionClick = { cast?.disconnect() },
                         )
                     }
                     castTargets.filter { it.name != castingTo }.forEach { target ->
@@ -250,10 +289,23 @@ fun DeviceOutputSheet(onDismiss: () -> Unit) {
                                         ?: stringResource(R.string.ps_device_cast)
                                 },
                             icon = Icons.Rounded.Cast,
-                            onClick = {
-                                tappedTarget = target.id
-                                cast?.connectTo(target.id)
+                            onClick = {},
+                            actionLabel = stringResource(if (connecting) R.string.cast_connecting else R.string.verse_device_connect),
+                            actionPrimary = !connecting,
+                            onActionClick = {
+                                if (!connecting) {
+                                    tappedTarget = target.id
+                                    cast?.connectTo(target.id)
+                                }
                             },
+                        )
+                    }
+                    if (linkOutputs.isEmpty() && !isCasting && castTargets.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.verse_device_scanning_hint),
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -401,8 +453,12 @@ internal fun DeviceRow(
     onClick: () -> Unit,
     selected: Boolean = false,
     playing: Boolean = false,
+    actionLabel: String? = null,
+    actionPrimary: Boolean = true,
+    onActionClick: (() -> Unit)? = null,
 ) {
     val checkAlpha by animateFloatAsState(if (selected) 1f else 0f, label = "deviceCheck")
+    val rowClickable = actionLabel == null || onActionClick == null
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
@@ -410,10 +466,16 @@ internal fun DeviceRow(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(if (selected || playing) Color.White.copy(alpha = 0.10f) else MenuRowSurface)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = RemoteFocus,
-                    onClick = onClick,
+                .then(
+                    if (rowClickable) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = RemoteFocus,
+                            onClick = onClick,
+                        )
+                    } else {
+                        Modifier
+                    }
                 ).padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -438,16 +500,41 @@ internal fun DeviceRow(
                 )
             }
         }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-                Modifier
-                    .size(22.dp)
-                    .graphicsLayer { alpha = checkAlpha }
-                    .clip(CircleShape)
-                    .background(Color.White),
-        ) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
+        if (actionLabel != null && onActionClick != null) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .background(if (actionPrimary) Color.White else Color.White.copy(alpha = 0.16f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = RemoteFocus,
+                            onClick = onActionClick,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = actionLabel,
+                    color = if (actionPrimary) Color.Black else Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(22.dp)
+                        .graphicsLayer { alpha = checkAlpha }
+                        .clip(CircleShape)
+                        .background(Color.White),
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
+            }
         }
     }
 }

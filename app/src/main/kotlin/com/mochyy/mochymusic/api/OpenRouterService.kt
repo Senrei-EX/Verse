@@ -189,57 +189,11 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
                 val choices = jsonResponse.optJSONArray("choices")
                 if (choices != null && choices.length() > 0) {
                     val message = choices.getJSONObject(0).optJSONObject("message")
-                    var content = message?.optString("content")?.trim()
-
+                    val content = message?.optString("content")?.trim()
                     if (!content.isNullOrBlank()) {
-
-                        var translatedLines: List<String>? = null
-
-                        try {
-                            val jsonArray = JSONArray(content)
-                            translatedLines = (0 until jsonArray.length()).map { jsonArray.optString(it) }
-                        } catch (e: Exception) {
-
-                            content = content.replace("```json", "").replace("```", "").trim()
-
-                            try {
-                                val jsonArray = JSONArray(content)
-                                translatedLines = (0 until jsonArray.length()).map { jsonArray.optString(it) }
-                            } catch (e2: Exception) {
-
-                                val startIdx = content.indexOf('[')
-                                val endIdx = content.lastIndexOf(']')
-
-                                if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
-                                    val jsonString = content.substring(startIdx, endIdx + 1)
-                                    try {
-                                        val jsonArray = JSONArray(jsonString)
-                                        translatedLines = (0 until jsonArray.length()).map { jsonArray.optString(it) }
-                                    } catch (e3: Exception) {
-
-                                        translatedLines = content.lines()
-                                            .filter { it.trim().isNotEmpty() }
-                                            .map { it.trim().removeSurrounding("\"").removeSurrounding("'") }
-                                    }
-                                }
-                            }
-                        }
-
+                        val translatedLines = parseAiTranslationLines(content, lineCount)
                         if (translatedLines != null) {
-
-                            if (translatedLines.size == lineCount) {
-                                return@withContext Result.success(translatedLines)
-                            } else if (translatedLines.size > lineCount) {
-
-                                return@withContext Result.success(translatedLines.take(lineCount))
-                            } else {
-
-                                val paddedLines = translatedLines.toMutableList()
-                                while (paddedLines.size < lineCount) {
-                                    paddedLines.add("")
-                                }
-                                return@withContext Result.success(paddedLines)
-                            }
+                            return@withContext Result.success(translatedLines)
                         }
                     }
                 }
@@ -252,5 +206,67 @@ Output MUST be a JSON array with EXACTLY $lineCount strings."""
             kotlinx.coroutines.delay(1000L * currentAttempt)
         }
         return@withContext Result.failure(Exception(App.string(R.string.s3_translate_max_retries)))
+    }
+
+    private val thinkTagRegex = Regex("(?is)<think>.*?</think>")
+    private val thoughtTokenRegex = Regex("(?is)<\\|thought\\|>.*?<\\|/thought\\|>")
+    private val listPrefixRegex = Regex("^\\s*(?:\\d+[.)\\:]|[-*•])\\s+")
+
+    internal fun parseAiTranslationLines(rawContent: String, expectedLineCount: Int): List<String>? {
+        val cleaned = rawContent
+            .replace(thinkTagRegex, "")
+            .replace(thoughtTokenRegex, "")
+            .replace("```json", "")
+            .replace("```", "")
+            .trim()
+        if (cleaned.isBlank()) return null
+
+        var parsed: List<String>? = try {
+            val jsonArray = JSONArray(cleaned)
+            (0 until jsonArray.length()).map { jsonArray.optString(it) }
+        } catch (_: Exception) {
+            null
+        }
+
+        if (parsed == null) {
+            val startIdx = cleaned.indexOf('[')
+            val endIdx = cleaned.lastIndexOf(']')
+            if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
+                parsed = try {
+                    val jsonArray = JSONArray(cleaned.substring(startIdx, endIdx + 1))
+                    (0 until jsonArray.length()).map { jsonArray.optString(it) }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+
+        // Plain-line fallback for models like Gemma 4 & openrouter/free that skip JSON brackets
+        if (parsed == null) {
+            val plain = cleaned.lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != "[" && it != "]" }
+                .map { line ->
+                    line.replace(listPrefixRegex, "")
+                        .trimEnd(',')
+                        .trim()
+                        .removeSurrounding("\"")
+                        .removeSurrounding("'")
+                        .trim()
+                }
+                .filter { it.isNotEmpty() }
+            if (plain.isNotEmpty() && (expectedLineCount <= 3 || plain.size * 2 >= expectedLineCount)) {
+                parsed = plain
+            }
+        }
+
+        val lines = parsed ?: return null
+        return when {
+            lines.size == expectedLineCount -> lines
+            lines.size > expectedLineCount -> lines.take(expectedLineCount)
+            else -> lines.toMutableList().apply {
+                while (size < expectedLineCount) add("")
+            }
+        }
     }
 }
