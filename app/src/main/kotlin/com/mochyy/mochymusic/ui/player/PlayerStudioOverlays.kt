@@ -122,6 +122,10 @@ internal fun PlayerStudioOverlays(
                 val restyled = playerStyle != PlayerStyle.IPOD
                 if (restyled) onPlayerStyleChange(PlayerStyle.IPOD)
                 studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.IPOD) }
+            } else if (playerStyles.getOrNull(focused) == PlayerStyle.BITCHORD) {
+                val restyled = playerStyle != PlayerStyle.BITCHORD
+                if (restyled) onPlayerStyleChange(PlayerStyle.BITCHORD)
+                studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.BITCHORD) }
             } else if (playerStyles.getOrNull(focused)?.isBedside == true) {
                 val bedside = playerStyles[focused]
                 val restyled = playerStyle != bedside
@@ -143,7 +147,7 @@ internal fun PlayerStudioOverlays(
         },
     )
 
-    if (playerStyle == PlayerStyle.POSTER || playerStyle == PlayerStyle.IPOD || playerStyle.isBedside) {
+    if (playerStyle == PlayerStyle.POSTER || playerStyle == PlayerStyle.IPOD || playerStyle == PlayerStyle.BITCHORD || playerStyle.isBedside) {
         StyleSheets(studio)
     }
 

@@ -116,38 +116,63 @@ internal fun PlaylistStylePreview(style: PlaylistStyle, coverRadius: Dp) {
 internal fun PlayerStylePreview(style: PlayerStyle) {
     when (style) {
         PlayerStyle.IPOD -> IpodPreview()
-        PlayerStyle.BITCHORD -> Column(
+        PlayerStyle.BITCHORD -> Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF4B2848), Color(0xFF1F1624))))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .background(Brush.verticalGradient(listOf(Color(0xFF4B2848), Color(0xFF1F1624)))),
         ) {
-            Box(Modifier.width(24.dp).height(3.dp).clip(CircleShape).background(BoneDim))
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).background(ArtFill))
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Bar(56.dp, 6.dp)
-                    Bar(36.dp, 4.dp, BoneDim)
+            // Full-bleed top artwork dissolving seamlessly into the mesh backdrop
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.56f)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to ArtFill,
+                            0.58f to ArtFill,
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Bar(58.dp, 6.dp)
+                        Bar(40.dp, 5.dp, BoneDim)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(9.dp).background(BoneDim, CircleShape))
+                        Box(Modifier.size(9.dp).background(BoneDim, CircleShape))
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(11.dp).background(BoneDim, CircleShape))
-                    Box(Modifier.size(11.dp).background(BoneDim, CircleShape))
+                Spacer(Modifier.height(10.dp))
+                Bar(PreviewWidth - 24.dp, 4.dp, BoneDim)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(10.dp).background(Bone, CircleShape))
+                    Box(Modifier.size(16.dp).background(Bone, CircleShape))
+                    Box(Modifier.size(10.dp).background(Bone, CircleShape))
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            Bar(PreviewWidth - 24.dp, 3.dp, BoneDim)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).background(BoneDim, CircleShape))
-                Box(Modifier.size(14.dp).background(Bone, CircleShape))
-                Box(Modifier.size(9.dp).background(BoneDim, CircleShape))
-            }
-            Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                repeat(5) { Box(Modifier.size(6.dp).background(BoneDim, CircleShape)) }
+                Spacer(Modifier.height(12.dp))
+                Bar(PreviewWidth - 34.dp, 3.dp, BoneDim)
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    repeat(3) { Box(Modifier.size(7.dp).background(BoneDim, CircleShape)) }
+                }
             }
         }
         // the video across the card with a line of lyrics over it and the pane's bar at the bottom right

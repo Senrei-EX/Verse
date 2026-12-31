@@ -221,4 +221,41 @@
     <string name="final_settings_search_preload_seconds_mobile">Seconds on mobile data</string>
     <string name="final_settings_search_provider_order">Provider order</string>
     <string name="final_settings_search_page_module_manager">Module Manager</string>
+
+    <!-- BitChord Studio Editor options -->
+    <string name="ps_bitchord_title">BitChord</string>
+    <string name="ps_bitchord_cover_caption">Cover style</string>
+    <string name="ps_bitchord_cover_fullbleed">Full-bleed</string>
+    <string name="ps_bitchord_cover_fullbleed_desc">Edge-to-edge top cover dissolving into the backdrop</string>
+    <string name="ps_bitchord_cover_card">Rounded card</string>
+    <string name="ps_bitchord_cover_card_desc">Floating square artwork that shrinks when paused</string>
+    <string name="ps_bitchord_bg_caption">Background</string>
+    <string name="ps_bitchord_bg_mesh">Artwork mesh</string>
+    <string name="ps_bitchord_bg_mesh_desc">Seamless 6×6 colour mesh sampled from the cover</string>
+    <string name="ps_bitchord_bg_blur">Blurred cover</string>
+    <string name="ps_bitchord_bg_blur_desc">Soft full-screen blurred artwork</string>
+    <string name="ps_bitchord_bg_black">Pure black</string>
+    <string name="ps_bitchord_bg_black_desc">OLED pitch-black background</string>
+    <string name="ps_bitchord_lyrics_caption">Lyrics on player</string>
+    <string name="ps_bitchord_lyrics_two">2 lines</string>
+    <string name="ps_bitchord_lyrics_two_desc">Solid active line above a softly dimmed next line</string>
+    <string name="ps_bitchord_lyrics_one">1 line</string>
+    <string name="ps_bitchord_lyrics_one_desc">Single active synced lyric line</string>
+    <string name="ps_bitchord_lyrics_off">Off</string>
+    <string name="ps_bitchord_lyrics_off_desc">Hide lyrics preview above the scrubber</string>
+    <string name="ps_bitchord_like_caption">Like button</string>
+    <string name="ps_bitchord_like_star">Star</string>
+    <string name="ps_bitchord_like_star_desc">BitChord &amp; Apple Music star glyph</string>
+    <string name="ps_bitchord_like_heart">Heart</string>
+    <string name="ps_bitchord_like_heart_desc">Classic heart icon with rose highlight</string>
+    <string name="ps_bitchord_vibrant">Vibrant chrome</string>
+    <string name="ps_bitchord_vibrant_desc">Blend sliders and icons into the artwork colours</string>
+    <string name="ps_bitchord_volume">Volume bar</string>
+    <string name="ps_bitchord_volume_desc">Show live media volume slider under controls</string>
+    <string name="ps_bitchord_badge">Lossless badge</string>
+    <string name="ps_bitchord_badge_desc">Show stream quality wave label between timestamps</string>
+    <string name="ps_bitchord_output">Audio output name</string>
+    <string name="ps_bitchord_output_desc">Show connected earbuds, DAC, or speaker below dock</string>
+    <string name="ps_bitchord_total_time">Total duration</string>
+    <string name="ps_bitchord_total_time_desc">Show full track length instead of remaining time</string>
 </resources>

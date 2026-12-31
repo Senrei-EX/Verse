@@ -808,7 +808,7 @@ enum class PlayerStyle(@StringRes val displayNameRes: Int, @StringRes val select
     // a look module's own player, drawn from its layout; kept last so the others keep their places, and only offered while such a module is on
     MODULE(R.string.final_player_style_module, R.string.final_player_style_module);
 
-    val editable: Boolean get() = this == FLAGSHIP || this == TURNTABLE || this == POSTER || this == IPOD || isBedside
+    val editable: Boolean get() = this == FLAGSHIP || this == TURNTABLE || this == POSTER || this == IPOD || this == BITCHORD || isBedside
 
     // the two nightstand styles share their sheet, their night look and their lock screen rules
     val isBedside: Boolean get() = this == BEDSIDE || this == BEDSIDE_TILES
@@ -855,6 +855,22 @@ enum class PlayerStyle(@StringRes val displayNameRes: Int, @StringRes val select
 }
 
 val PlayerStyleKey = stringPreferencesKey("playerStyle")
+
+// BitChord player skin Studio Editor options
+enum class BitChordCoverMode { FULL_BLEED, ROUNDED_CARD }
+enum class BitChordBackdropMode { ARTWORK_MESH, BLURRED_COVER, PURE_BLACK }
+enum class BitChordLyricLines { TWO_LINES, ONE_LINE, OFF }
+enum class BitChordLikeIcon { STAR, HEART }
+
+val BitChordCoverModeKey = stringPreferencesKey("bitchordCoverMode")
+val BitChordBackdropModeKey = stringPreferencesKey("bitchordBackdropMode")
+val BitChordLyricLinesKey = stringPreferencesKey("bitchordLyricLines")
+val BitChordLikeIconKey = stringPreferencesKey("bitchordLikeIcon")
+val BitChordVibrantChromeKey = booleanPreferencesKey("bitchordVibrantChrome")
+val BitChordShowVolumeBarKey = booleanPreferencesKey("bitchordShowVolumeBar")
+val BitChordShowQualityBadgeKey = booleanPreferencesKey("bitchordShowQualityBadge")
+val BitChordShowOutputNameKey = booleanPreferencesKey("bitchordShowOutputName")
+val BitChordShowTotalDurationKey = booleanPreferencesKey("bitchordShowTotalDuration")
 
 // lock screen players picked from the lock screen side of the selector pill; OFF keeps the phone's own lock screen
 enum class LockScreenStyle(@StringRes val displayNameRes: Int, @StringRes val selectorNameRes: Int) {
