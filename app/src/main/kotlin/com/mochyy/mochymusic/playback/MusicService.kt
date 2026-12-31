@@ -3197,6 +3197,7 @@ class MusicService :
         }
         currentQueue = moreFrom
         radioByChoice = true
+        syncSmartQueueActive()
         queueTitle = getString(R.string.radio_queue_title, title)
         showBanner(getString(R.string.radio_started, title))
         if (CatalogBackend.queueMoodsEnabled.value && radioQueue.lastQueueChips.isNotEmpty()) {
@@ -3298,6 +3299,9 @@ class MusicService :
     fun refreshSmartQueue() {
         if (!playerInitialized.value) return
         queueMoodJob?.cancel()
+        val previousUpcomingIds = ((player.currentMediaItemIndex + 1) until player.mediaItemCount)
+            .mapNotNull { i -> player.getMediaItemAt(i).takeIf { !it.isManualQueued }?.mediaId }
+            .toHashSet()
         removeUpcomingExceptManual()
         infiniteSource = null
         usedInfiniteSeeds.clear()
@@ -3311,6 +3315,7 @@ class MusicService :
                 seedId = player.currentMediaItem?.mediaId,
                 seedItem = player.currentMediaItem,
                 randomizeTies = true,
+                deprioritizeIds = previousUpcomingIds,
             )
             player.addMediaItems(player.mediaItemCount, ranked)
             if (player.shuffleModeEnabled) {

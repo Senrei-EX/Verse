@@ -88,14 +88,16 @@ internal fun BitChordQueuePage(
     onCoveredChange: (Boolean) -> Unit = {},
 ) {
     val motion = rememberPageMotions(pages, QueuePageName, open) { pages.big != null }
-    if (open) BackHandler(onBack = onClose)
+    if (open) BackHandler(onBack = {
+        if (overlayControls.isExpandMenuOpen()) overlayControls.onToggleExpandMenu() else onClose()
+    })
     val currentOnCovered by rememberUpdatedState(onCoveredChange)
     LaunchedEffect(motion) {
         snapshotFlow { motion.shown.value >= 0.999f && !motion.isFlying }
             .collect { currentOnCovered(it) }
     }
     val visible by remember(open, motion) {
-        derivedStateOf { open || motion.shown.value >= 0.001f }
+        derivedStateOf { open || motion.isFlying || motion.shown.value >= 0.001f }
     }
     if (!visible) return
 
@@ -195,7 +197,7 @@ internal fun BitChordQueuePage(
                                 .padding(
                                     start = LyricsHeaderArtX,
                                     top = LyricsHeaderArtTopFromStatusBar,
-                                    end = 74.dp,
+                                    end = 128.dp,
                                 ),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

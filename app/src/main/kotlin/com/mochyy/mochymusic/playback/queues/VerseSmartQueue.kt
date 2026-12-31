@@ -117,6 +117,7 @@ object VerseSmartQueue {
         seedId: String? = null,
         seedItem: MediaItem? = null,
         randomizeTies: Boolean = false,
+        deprioritizeIds: Set<String> = emptySet(),
     ): List<MediaItem> {
         if (!enabled || candidates.size <= 1) return candidates
         val deduped = candidates
@@ -160,9 +161,10 @@ object VerseSmartQueue {
                 sameScriptBonus -
                 (skipScoreSnapshot[artist] ?: 0) * 3f -
                 (if (id in recentSnapshot) 8f else 0f) -
-                (if (id in skippedSnapshot) 12f else 0f) +
+                (if (id in skippedSnapshot) 12f else 0f) -
+                (if (id in deprioritizeIds) 4.5f else 0f) +
                 (total - index) * 0.45f +
-                (rng?.let { it.nextFloat() * 2.5f } ?: 0f)
+                (rng?.let { it.nextFloat() * 6.5f } ?: 0f)
             ScoredItem(item, artist, baseScore)
         }.toMutableList()
 

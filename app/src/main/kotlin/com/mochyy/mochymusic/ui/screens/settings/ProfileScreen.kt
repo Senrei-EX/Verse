@@ -1412,10 +1412,12 @@ private data class VersionDisplay(
     val semver: String,
 )
 
-private fun parseVersionDisplay(raw: String): VersionDisplay {
-    val token = raw.substringBefore(' ').trim().ifEmpty { "10.0.0" }
+private fun parseVersionDisplay(
+    raw: String,
+    codename: String = BuildConfig.VERSION_CODENAME,
+): VersionDisplay {
+    val token = raw.substringBefore(' ').trim().ifEmpty { "1.1.0" }
     val numeric = token.substringBefore('-')
-    // Front label uses only the single major integer (10, 11, 12...) plus release channel (Beta while in beta)
     val major = numeric.substringBefore('.').ifBlank { token }
     val channelRaw = token.substringAfter('-', "").trim().ifEmpty {
         when {
@@ -1425,7 +1427,8 @@ private fun parseVersionDisplay(raw: String): VersionDisplay {
         }
     }
     val channel = channelRaw.replaceFirstChar { it.uppercase() }
-    return VersionDisplay(major = major, headline = "$major $channel", semver = numeric)
+    val headline = if (codename.isNotBlank()) codename else "$major $channel"
+    return VersionDisplay(major = major, headline = headline, semver = numeric)
 }
 
 @Composable

@@ -498,14 +498,14 @@ fun QueueScreen(
                             .padding(start = LyricsHeaderArtX, top = 6.dp, bottom = 12.dp),
                     )
 
-                    is QueueRow.Song -> ReorderableItem(
+                    is QueueRow.Song -> {
+                        val canReorder = row.section.reorderable && (!searchingQueue || queueQuery.isBlank())
+                        ReorderableItem(
                         state = reorderState,
                         key = row.key,
                         modifier = enter,
                         // only rows of the section being dragged in take part, so a song can't be dropped into another section or into history by dragging past a header
-                        enabled = row.section.reorderable &&
-                            (!searchingQueue || queueQuery.isBlank()) &&
-                            (draggingSection == null || draggingSection == row.section),
+                        enabled = canReorder && (draggingSection == null || draggingSection == row.section),
                     ) { isDragging ->
                         val uid = row.item.uid
                         val nowPlaying = row.section == QueueSection.NOW_PLAYING
@@ -540,7 +540,7 @@ fun QueueScreen(
                                 onClick = {
                                     if (nowPlaying) playerConnection.togglePlayPause() else playerConnection.playQueueItem(uid)
                                 },
-                                handle = if (!row.section.reorderable) {
+                                handle = if (!canReorder) {
                                     null
                                 } else {
                                     {
@@ -571,6 +571,7 @@ fun QueueScreen(
                                 },
                             )
                         }
+                    }
                     }
                 }
             }

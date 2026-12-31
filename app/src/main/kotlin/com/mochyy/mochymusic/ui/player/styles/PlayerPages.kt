@@ -113,7 +113,11 @@ internal class PageMotions {
         }
         swaps = false
         flies = canFly()
-        shown.animateTo(0f, Returns)
+        try {
+            shown.animateTo(0f, Returns)
+        } finally {
+            if (!isOpen && shown.value < 0.001f) flies = false
+        }
     }
 }
 

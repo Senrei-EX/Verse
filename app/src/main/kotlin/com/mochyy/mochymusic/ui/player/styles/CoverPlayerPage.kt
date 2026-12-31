@@ -46,7 +46,7 @@ internal fun CoverPlayerPage(
     LaunchedEffect(opaque) {
         snapshotFlow { opaque && motion.shown.value >= 0.999f && !motion.isFlying }.collect { currentOnCovered(it) }
     }
-    val visible by remember(open, motion) { derivedStateOf { open || motion.shown.value >= 0.001f } }
+    val visible by remember(open, motion) { derivedStateOf { open || motion.isFlying || motion.shown.value >= 0.001f } }
     if (!visible) return
 
     val pageStyle = remember(style, page, name) { ModuleStyle("${style.key}#$name", style.skin, page, style.name, style.sub, style.values) }

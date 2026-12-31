@@ -222,6 +222,16 @@ fun LyricsScreen(
 
     modifier: Modifier = Modifier,
 ) {
+    val keepAwakeContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.DisposableEffect(keepAwakeContext) {
+        val window = keepAwakeContext.findActivity()?.window
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val wasOn = window != null && (window.attributes.flags and flag) != 0
+        window?.addFlags(flag)
+        onDispose {
+            if (!wasOn) window?.clearFlags(flag)
+        }
+    }
     if (com.mochyy.mochymusic.ui.theme.LookTheme.terminalLyrics) {
         TerminalLyricsScreen(
             onClose = onClose,
