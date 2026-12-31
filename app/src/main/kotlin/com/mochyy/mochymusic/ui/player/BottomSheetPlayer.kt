@@ -543,6 +543,11 @@ private fun PlayerSheet(
                 showActionMenu = true
             },
             onEditPlayer = openStudio,
+            onHoldToStudio = {
+                if (!styleLyricsOpen && !styleQueueOpen && !showExpandMenu && !showActionMenu) {
+                    holdToStudio()
+                }
+            },
             onLyrics = { styleQueueOpen = false; styleLyricsOpen = true },
             onExitVideoMode = { exitVideoMode.value() },
             onOpenArtist = { artistId ->
@@ -906,7 +911,14 @@ private fun PlayerSheet(
         // what the round buttons do, the side button by the chevron and the chevron's menu, each set to one of these in the editor
         val menuExtras = com.mochyy.mochymusic.ui.player.studio.rememberPlayerMenuExtras(
             playerConnection = playerConnection,
-            openLyrics = { if (transition.page != PlayerPage.LYRICS) transition.open(PlayerPage.LYRICS) },
+            openLyrics = {
+                if (currentPlayerStyleForStudio.flagshipFamily) {
+                    if (transition.page != PlayerPage.LYRICS) transition.open(PlayerPage.LYRICS)
+                } else {
+                    styleQueueOpen = false
+                    styleLyricsOpen = true
+                }
+            },
         )
         fun menuActionActive(action: com.mochyy.mochymusic.ui.player.studio.PlayerMenuAction): Boolean = when (action) {
             com.mochyy.mochymusic.ui.player.studio.PlayerMenuAction.LIKE -> trackInfoState.value.liked
@@ -926,7 +938,7 @@ private fun PlayerSheet(
                     likeBurst.likeFromButton(LikeSlot.PLAYER, liked, playerConnection::toggleLike)
                 }
                 com.mochyy.mochymusic.ui.player.studio.PlayerMenuAction.OTHER_MENU -> {
-                    menuFromLyrics = showLyricsState.value
+                    menuFromLyrics = showLyricsState.value || styleLyricsOpen
                     showActionMenu = true
                 }
                 com.mochyy.mochymusic.ui.player.studio.PlayerMenuAction.SLEEP_TIMER -> showSleepTimer = true
@@ -1131,7 +1143,10 @@ private fun PlayerSheet(
                         com.mochyy.mochymusic.ui.player.styles.LocalStyleCovered provides styleCoveredNow,
                         com.mochyy.mochymusic.ui.player.styles.LocalModuleEditor provides moduleEditor,
                         com.mochyy.mochymusic.ui.player.styles.LocalPlayerMorph provides miniMorph,
-                        com.mochyy.mochymusic.ui.player.styles.LocalPlayerPages provides stylePages.takeIf { com.mochyy.mochymusic.modules.skin.ActiveSkin.style?.player?.coverToPages == true },
+                        com.mochyy.mochymusic.ui.player.styles.LocalPlayerPages provides stylePages.takeIf {
+                            playerStyle == PlayerStyle.BITCHORD ||
+                                com.mochyy.mochymusic.modules.skin.ActiveSkin.style?.player?.coverToPages == true
+                        },
                     ) {
                         com.mochyy.mochymusic.ui.player.styles.AlternatePlayerStyle(
                             style = playerStyle,
@@ -1148,11 +1163,16 @@ private fun PlayerSheet(
                     if (!styleOpen) {
                         styleLyricsOpen = false
                         styleQueueOpen = false
+                        showExpandMenu = false
                     }
                 }
-                androidx.compose.runtime.DisposableEffect(state, styleLyricsOpen, styleQueueOpen) {
+                LaunchedEffect(styleLyricsOpen) {
+                    if (!styleLyricsOpen) showExpandMenu = false
+                }
+                androidx.compose.runtime.DisposableEffect(state, styleLyricsOpen, styleQueueOpen, showExpandMenu) {
                     state.backInterceptor = {
                         when {
+                            showExpandMenu -> { showExpandMenu = false; true }
                             styleLyricsOpen -> { styleLyricsOpen = false; true }
                             styleQueueOpen -> { styleQueueOpen = false; true }
                             else -> false
@@ -1170,6 +1190,15 @@ private fun PlayerSheet(
                     onCoveredChange = { styleCovered = it },
                     onSwitchSource = { showLyricsSource = true },
                     pages = stylePages,
+                    lyricsControls = com.mochyy.mochymusic.ui.player.styles.StyleLyricsOverlayControls(
+                        isExpandMenuOpen = { showExpandMenu },
+                        onToggleExpandMenu = { showExpandMenu = !showExpandMenu },
+                        onChevronPositioned = { if (state.isExpanded) rectSlots.lyricsChevron = it },
+                        menuLayout = menuLayout,
+                        isMenuActionActive = ::menuActionActive,
+                        onMenuAction = onMenuAction,
+                        likeBurst = likeBurst,
+                    ),
                 )
                 com.mochyy.mochymusic.ui.player.styles.StyleOrModuleQueuePage(
                     open = styleQueueOpen && styleOpen,
@@ -1837,7 +1866,13 @@ private fun PlayerSheet(
             isActive = ::menuActionActive,
             onAction = onMenuAction,
             transportState = transportStateHolder,
-            getChevronRect = { if (!landscapeFlagship && transition.page != PlayerPage.NONE) rectSlots.lyricsChevron ?: rectSlots.chevronButton else rectSlots.chevronButton },
+            getChevronRect = {
+                if ((!landscapeFlagship && transition.page != PlayerPage.NONE) || styleLyricsOpen || styleQueueOpen) {
+                    rectSlots.lyricsChevron ?: rectSlots.chevronButton
+                } else {
+                    rectSlots.chevronButton
+                }
+            },
             screenWidth = screenWidth,
             screenHeight = screenHeight,
             controlsDrawShift = controlsDrawShift,

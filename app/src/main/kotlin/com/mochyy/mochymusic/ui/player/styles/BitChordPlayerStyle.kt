@@ -102,7 +102,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSupported
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -113,6 +115,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -939,10 +942,14 @@ internal fun BitChordPlayerStyle(
         modifier = modifier,
         tones = tones,
         background = { Box(Modifier.fillMaxSize().background(fallbackColor)) },
+        onLongPress = if (!preview) ({ (actions.onHoldToStudio ?: actions.onEditPlayer).invoke() }) else null,
     ) { landscape, _, _ ->
         val insets = styleInsets(landscape)
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val compact = maxWidth < 220.dp
+            val morphPages = LocalPlayerPages.current.takeIf { !preview && !compact }
+            val coverFlyLayer = if (morphPages != null) rememberGraphicsLayer() else null
+            val heroMelts = remember { (1f - HERO_FADE_FRACTION)..1f }
 
             if (landscape && !compact) {
                 BitChordBackdropLayer(
@@ -960,6 +967,7 @@ internal fun BitChordPlayerStyle(
                             modifier = Modifier
                                 .weight(0.46f)
                                 .fillMaxHeight()
+                                .playerCoverEnd(morphPages, coverFlyLayer, corner = 0f, melts = null)
                                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()
@@ -974,11 +982,23 @@ internal fun BitChordPlayerStyle(
                                     )
                                 },
                         ) {
-                            BitChordCoverLayer(
-                                carousel = carousel,
-                                artworkUrl = track.artwork,
-                                preview = preview,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (coverFlyLayer == null) Modifier
+                                        else Modifier.drawWithContent {
+                                            coverFlyLayer.record { this@drawWithContent.drawContent() }
+                                            drawLayer(coverFlyLayer)
+                                        },
+                                    ),
+                            ) {
+                                BitChordCoverLayer(
+                                    carousel = carousel,
+                                    artworkUrl = track.artwork,
+                                    preview = preview,
+                                )
+                            }
                         }
                     } else {
                         Box(
@@ -993,6 +1013,8 @@ internal fun BitChordPlayerStyle(
                                 artworkUrl = track.artwork,
                                 isPlaying = isPlaying,
                                 preview = preview,
+                                pages = morphPages,
+                                flyLayer = coverFlyLayer,
                                 modifier = Modifier
                                     .fillMaxHeight(0.86f)
                                     .aspectRatio(1f),
@@ -1003,6 +1025,13 @@ internal fun BitChordPlayerStyle(
                         modifier = Modifier
                             .weight(0.54f)
                             .fillMaxHeight()
+                            .graphicsLayer {
+                                val f = morphPages?.flown() ?: 0f
+                                if (f > 0.001f) {
+                                    alpha = (1f - f * 1.35f).coerceIn(0f, 1f)
+                                    translationY = f * 24.dp.toPx()
+                                }
+                            }
                             .padding(
                                 start = 20.dp,
                                 end = insets.end + 32.dp,
@@ -1138,6 +1167,7 @@ internal fun BitChordPlayerStyle(
                             .fillMaxWidth()
                             .height(heroHeight)
                             .align(Alignment.TopCenter)
+                            .playerCoverEnd(morphPages, coverFlyLayer, corner = 0f, melts = heroMelts)
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
@@ -1152,11 +1182,23 @@ internal fun BitChordPlayerStyle(
                                 )
                             },
                     ) {
-                        BitChordCoverLayer(
-                            carousel = carousel,
-                            artworkUrl = track.artwork,
-                            preview = preview,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (coverFlyLayer == null) Modifier
+                                    else Modifier.drawWithContent {
+                                        coverFlyLayer.record { this@drawWithContent.drawContent() }
+                                        drawLayer(coverFlyLayer)
+                                    },
+                                ),
+                        ) {
+                            BitChordCoverLayer(
+                                carousel = carousel,
+                                artworkUrl = track.artwork,
+                                preview = preview,
+                            )
+                        }
                         // Subtle top scrim keeps status bar icons and BottomSheetPlayer's native PlayerHandle crisp
                         Box(
                             modifier = Modifier
@@ -1189,6 +1231,8 @@ internal fun BitChordPlayerStyle(
                             isPlaying = isPlaying,
                             preview = preview,
                             cornerRadius = if (compact) 8.dp else 14.dp,
+                            pages = morphPages,
+                            flyLayer = coverFlyLayer,
                             modifier = Modifier
                                 .widthIn(max = 380.dp)
                                 .fillMaxWidth()
@@ -1203,6 +1247,13 @@ internal fun BitChordPlayerStyle(
                         .align(Alignment.BottomCenter)
                         .widthIn(max = PLAYER_MAX_WIDTH)
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            val f = morphPages?.flown() ?: 0f
+                            if (f > 0.001f) {
+                                alpha = (1f - f * 1.35f).coerceIn(0f, 1f)
+                                translationY = f * 28.dp.toPx()
+                            }
+                        }
                         .padding(
                             horizontal = if (compact) 12.dp else PLAYER_GUTTER,
                         )
@@ -1387,6 +1438,8 @@ private fun BitChordRoundedCoverCard(
     isPlaying: Boolean,
     preview: Boolean,
     cornerRadius: Dp = 14.dp,
+    pages: PlayerPages? = null,
+    flyLayer: GraphicsLayer? = null,
     modifier: Modifier = Modifier,
 ) {
     val scale by animateFloatAsState(
@@ -1403,8 +1456,10 @@ private fun BitChordRoundedCoverCard(
         label = "bcRoundedCardShadow",
     )
     val shape = RoundedCornerShape(cornerRadius)
+    val cornerPx = with(LocalDensity.current) { cornerRadius.toPx() }
     Box(
         modifier = modifier
+            .playerCoverEnd(pages, flyLayer, corner = cornerPx, melts = null)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1418,7 +1473,19 @@ private fun BitChordRoundedCoverCard(
             .clip(shape)
             .background(Color.White.copy(alpha = 0.08f)),
     ) {
-        BitChordCoverLayer(carousel = carousel, artworkUrl = artworkUrl, preview = preview)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (flyLayer == null) Modifier
+                    else Modifier.drawWithContent {
+                        flyLayer.record { this@drawWithContent.drawContent() }
+                        drawLayer(flyLayer)
+                    },
+                ),
+        ) {
+            BitChordCoverLayer(carousel = carousel, artworkUrl = artworkUrl, preview = preview)
+        }
     }
 }
 

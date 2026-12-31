@@ -150,6 +150,7 @@ internal fun StyleFrame(
     tones: StyleTones,
     /** what lies under the style and holds still when it turns; the playhead split when null */
     background: (@Composable BoxScope.() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
     content: @Composable BoxScope.(landscape: Boolean, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit) -> Unit,
 ) {
     val connection = LocalPlayerConnection.current
@@ -178,6 +179,7 @@ internal fun StyleFrame(
                     onToggle = { connection?.togglePlayPause() },
                     carousel = rememberStyleCarousel(preview),
                     player = { connection?.player },
+                    onLongPress = onLongPress,
                 ),
         ) {
             // Inter and nothing else, in every style

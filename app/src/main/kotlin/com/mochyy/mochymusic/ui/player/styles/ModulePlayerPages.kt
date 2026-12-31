@@ -50,6 +50,7 @@ internal fun StyleOrModuleLyricsPage(
     onCoveredChange: (Boolean) -> Unit,
     onSwitchSource: () -> Unit,
     pages: PlayerPages,
+    lyricsControls: StyleLyricsOverlayControls? = null,
 ) {
     val module = ActiveSkin.style?.takeIf { playerStyle == PlayerStyle.MODULE }?.facingWindow()
     val page = module?.player?.lyricsPage
@@ -59,6 +60,16 @@ internal fun StyleOrModuleLyricsPage(
         } else {
             ModulePlayerPage(open, onClose, page, LyricsPageName, module, actions, onCoveredChange)
         }
+    } else if (playerStyle == PlayerStyle.BITCHORD && lyricsControls != null) {
+        BitChordLyricsPage(
+            open = open,
+            onClose = onClose,
+            screenHeight = screenHeight,
+            pages = pages,
+            overlayControls = lyricsControls,
+            onCoveredChange = onCoveredChange,
+            onSwitchSource = onSwitchSource,
+        )
     } else {
         StyleLyricsPage(open = open, onClose = onClose, screenHeight = screenHeight, onCoveredChange = onCoveredChange, onSwitchSource = onSwitchSource)
     }

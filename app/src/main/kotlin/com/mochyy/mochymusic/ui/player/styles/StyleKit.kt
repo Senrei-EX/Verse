@@ -443,6 +443,8 @@ class StyleActions(
     val onFullVideo: (() -> Unit)? = null,
     // opens the equalizer directly
     val onEqualizer: (() -> Unit)? = null,
+    // long-press hold with Mochy's rising haptic ramp to open the player style selector/studio
+    val onHoldToStudio: (() -> Unit)? = null,
 )
 
 // whether the style on now is turned sideways and the switch for it, read as lambdas since the actions are built once
@@ -469,10 +471,16 @@ fun Modifier.styleGestures(
     onToggle: () -> Unit,
     carousel: com.mochyy.mochymusic.ui.player.SongCarousel?,
     player: () -> androidx.media3.common.Player?,
+    onLongPress: (() -> Unit)? = null,
 ): Modifier =
     if (!enabled) this else this
-        .pointerInput(enabled, interactive) {
-            whileStyleInteractive(interactive) { detectTapGestures(onDoubleTap = { onToggle() }) }
+        .pointerInput(enabled, interactive, onLongPress) {
+            whileStyleInteractive(interactive) {
+                detectTapGestures(
+                    onDoubleTap = { onToggle() },
+                    onLongPress = onLongPress?.let { cb -> { cb() } },
+                )
+            }
         }
         .styleSongSwipe(interactive, carousel, player)
 
