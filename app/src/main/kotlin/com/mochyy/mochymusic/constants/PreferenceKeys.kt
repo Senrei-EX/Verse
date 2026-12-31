@@ -402,6 +402,8 @@ const val PreloadSecondsMax = 60
 val StudioForVideosKey = booleanPreferencesKey("studioForVideos")
 // fast start: youtube starts a song at once while a lossless provider ahead of it is asked, then the lossless copy fades in
 val FastStartUpgradeKey = booleanPreferencesKey("fastStartUpgrade")
+// rotate non-youtube stream providers round-robin (sequentially) so daily quotas are shared instead of hitting every provider in parallel
+val RotateProvidersKey = booleanPreferencesKey("rotateProviders")
 // how long a provider gets to answer and a lossless copy to load before mochy moves on, in seconds
 val ProviderWaitKey = intPreferencesKey("providerWaitSeconds")
 const val ProviderWaitDefaultSeconds = 8

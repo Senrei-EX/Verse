@@ -228,8 +228,12 @@ class Preloader(
         val found = foundStreams.remove(mediaId)?.takeIf { it.fresh && (it.saved || !onlySaved) } ?: return null
         if (OfflineMode.isOn || !AppRoutes.isLive(Slot.Stream)) return null
         val failed = host.recentFailures(mediaId)
+        val providerId = found.route.module.info.id
+        if (sourceModules.rotateProviders) {
+            return found.route.takeIf { providerId !in failed && sourceModules.isUsableForStream(providerId) }
+        }
         val first = sourceModules.order.value.firstOrNull { it !in failed && sourceModules.isUsableForStream(it) }
-        return found.route.takeIf { it.module.info.id == first }
+        return found.route.takeIf { providerId == first }
     }
 
     /** a song the user just picked: its first seconds, when it starts on youtube; it carries on when the caller stops waiting */

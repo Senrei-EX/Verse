@@ -113,6 +113,7 @@ import com.mochyy.mochymusic.constants.SkipBlendAheadKey
 import com.mochyy.mochymusic.constants.SkipBlendAheadMax
 import com.mochyy.mochymusic.constants.StudioForVideosKey
 import com.mochyy.mochymusic.constants.FastStartUpgradeKey
+import com.mochyy.mochymusic.constants.RotateProvidersKey
 import com.mochyy.mochymusic.constants.ProviderWaitDefaultSeconds
 import com.mochyy.mochymusic.constants.ProviderWaitKey
 import com.mochyy.mochymusic.constants.ProviderWaitMaxSeconds
@@ -1676,6 +1677,11 @@ class MusicService :
                     player.currentMediaItem?.mediaId?.let { maybeStartQualityUpgrade(it) }
                 }
             }
+
+        dataStore.data
+            .map { it[RotateProvidersKey] ?: true }
+            .distinctUntilChanged()
+            .collect(scope) { enabled -> sourceModules.rotateProviders = enabled }
 
         dataStore.data
             .map(PreloadSettings::from)

@@ -45,6 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.FastStartUpgradeKey
+import com.mochyy.mochymusic.constants.RotateProvidersKey
 import com.mochyy.mochymusic.constants.ProviderWaitDefaultSeconds
 import com.mochyy.mochymusic.constants.ProviderWaitKey
 import com.mochyy.mochymusic.constants.ProviderWaitMaxSeconds
@@ -90,6 +91,7 @@ fun AudioQualityScreen(
     var query by remember { mutableStateOf("") }
     val (studioOnly, setStudioOnly) = rememberPreference(StudioForVideosKey, defaultValue = false)
     val (fastStartUpgrade, setFastStartUpgrade) = rememberPreference(FastStartUpgradeKey, defaultValue = false)
+    val (rotateProviders, setRotateProviders) = rememberPreference(RotateProvidersKey, defaultValue = true)
     val (providerWait, setProviderWait) = rememberPreference(ProviderWaitKey, defaultValue = ProviderWaitDefaultSeconds)
 
     val entries by modules.entries.collectAsState()
@@ -159,6 +161,14 @@ fun AudioQualityScreen(
             icon = painterResource(R.drawable.speed),
             checked = fastStartUpgrade,
             onCheckedChange = setFastStartUpgrade,
+        ),
+        switchItem(
+            key = "Rotate source providers",
+            title = stringResource(R.string.aq_rotate_providers),
+            description = stringResource(R.string.aq_rotate_providers_desc),
+            icon = painterResource(R.drawable.shuffle),
+            checked = rotateProviders,
+            onCheckedChange = setRotateProviders,
         ),
         // a slow provider like Monochrome's quick check can be given longer before mochy moves on, up to a minute
         SettingsItem(

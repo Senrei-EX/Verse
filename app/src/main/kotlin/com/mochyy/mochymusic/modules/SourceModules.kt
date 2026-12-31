@@ -51,6 +51,10 @@ class SourceModules @Inject constructor(
     // where modules look songs up, apart from whoever asked, so a call that won't stop never keeps a song waiting
     private val resolveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** When true (default), rotates non-YouTube stream providers round-robin and resolves sequentially to save per-provider daily quotas. */
+    @Volatile var rotateProviders: Boolean = true
+    private val rotationCursor = java.util.concurrent.atomic.AtomicInteger(0)
+
     // provider order, the order songs are looked for in across the modules and youtube music, each song plays from the first switched on provider that has it, youtube is on unless the user turns it off and then a song none of the modules have is skipped rather than quietly played from youtube
 
     private val _order = MutableStateFlow(readOrder())
@@ -274,6 +278,34 @@ class SourceModules @Inject constructor(
             }
             asked += id
             if (id == YouTubeId) break
+        }
+        if (slot == Slot.Stream && rotateProviders) {
+            val moduleIds = asked.filter { it != YouTubeId }
+            val hasYouTube = YouTubeId in asked
+            if (track != null && moduleIds.isNotEmpty()) {
+                val start = Math.floorMod(rotationCursor.getAndIncrement(), moduleIds.size)
+                val ordered = if (moduleIds.size > 1) moduleIds.drop(start) + moduleIds.take(start) else moduleIds
+                for (id in ordered) {
+                    val module = module(id) ?: continue
+                    val request = resolveScope.async {
+                        runCatching { module.resolve(track, picksFor(id, module)) }
+                            .onFailure { if (it !is CancellationException) android.util.Log.w(Tag, "$id failed for ${track.title}", it) }
+                            .getOrNull()
+                    }
+                    val result = try {
+                        withTimeoutOrNull(ProviderWait.ms) { request.await() }
+                    } finally {
+                        request.cancel()
+                    }
+                    val safe = (result as? ResolveResult.Found)?.let {
+                        ModuleUrlGuard.sanitizeStream(it.stream, registry.reachOf(id))
+                    }?.takeIf { accept(id, it) }
+                    ProviderStats.record(slot, id, safe != null)
+                    onAnswer(id, answerOf(result, safe))
+                    if (safe != null) return@withContext Route.Module(module, safe)
+                }
+            }
+            return@withContext if (hasYouTube) Route.YouTube else Route.Exhausted
         }
         val answers = if (track == null) emptyMap() else asked.mapNotNull { id ->
             val module = module(id) ?: return@mapNotNull null

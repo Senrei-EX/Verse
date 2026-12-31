@@ -74,9 +74,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -160,8 +162,10 @@ import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 
 // ---- Exact BitChord design & geometry tokens -------------------------------------------------
@@ -884,28 +888,47 @@ internal fun BitChordPlayerStyle(
     val outputRoute = rememberOutputRoute(preview = preview)
     val chrome = !preview && vibrantChromePref && backdropMode != BitChordBackdropMode.PURE_BLACK
 
-    val nonBlankLyrics = remember(lyrics.lines) {
-        lyrics.lines.filter { it.text.isNotBlank() }
-    }
-    var activeLyricIdx by remember(nonBlankLyrics) { mutableIntStateOf(-1) }
-    LaunchedEffect(nonBlankLyrics, isPlaying, preview) {
-        if (preview || nonBlankLyrics.isEmpty()) {
-            activeLyricIdx = -1
+    val lyricsPosition = position.withLyricsOffset()
+    val allLines = lyrics.lines
+    var lyricPair by remember(allLines) { mutableStateOf<Pair<BitChordLyricRow1?, String?>>(null to null) }
+    LaunchedEffect(allLines, isPlaying, preview, durationMs) {
+        if (preview || allLines.none { !isInterludeMarker(it.text) }) {
+            lyricPair = null to null
+            return@LaunchedEffect
+        }
+        val hasTimedLines = allLines.any { it.time > 0L }
+        if (!hasTimedLines) {
+            val sung = allLines.filter { !isInterludeMarker(it.text) }
+            lyricPair = sung.firstOrNull()?.text?.let { BitChordLyricRow1.Text(it) } to sung.getOrNull(1)?.text
             return@LaunchedEffect
         }
         while (true) {
-            val posMs = position.positionMs()
-            val idx = nonBlankLyrics.indexOfLast { it.time <= posMs }
-            if (idx != activeLyricIdx) activeLyricIdx = idx
+            val posMs = lyricsPosition.positionMs()
+            val rawIdx = allLines.indexOfLast { it.time <= posMs }
+            val nextSungIdx = ((rawIdx + 1) until allLines.size).firstOrNull { !isInterludeMarker(allLines[it].text) }
+            val nextSung = nextSungIdx?.let { allLines[it] }
+            val active = allLines.getOrNull(rawIdx)
+            val computed: Pair<BitChordLyricRow1?, String?> = when {
+                active == null || isInterludeMarker(active.text) -> {
+                    val startMs = active?.time ?: 0L
+                    val endMs = nextSung?.time ?: durationMs.coerceAtLeast(startMs + 4_000L)
+                    BitChordLyricRow1.Interlude(startMs, endMs) to nextSung?.text
+                }
+                else -> {
+                    val lineEndMs = active.words?.lastOrNull()?.endTime?.let { (it * 1000.0).toLong() }
+                    if (lineEndMs != null && nextSung != null && (nextSung.time - lineEndMs) >= 4_000L && posMs >= lineEndMs + 400L) {
+                        BitChordLyricRow1.Interlude(lineEndMs, nextSung.time) to nextSung.text
+                    } else {
+                        BitChordLyricRow1.Text(active.text) to nextSung?.text
+                    }
+                }
+            }
+            if (computed != lyricPair) lyricPair = computed
             delay(if (isPlaying) 100L else 350L)
         }
     }
-    val activeLyricLine = nonBlankLyrics.getOrNull(activeLyricIdx)?.text
-    val nextLyricLine = if (activeLyricIdx >= 0) {
-        nonBlankLyrics.getOrNull(activeLyricIdx + 1)?.text
-    } else {
-        nonBlankLyrics.firstOrNull()?.text
-    }
+    val activeLyricRow1 = lyricPair.first
+    val nextLyricLine = lyricPair.second
 
     val effectiveBadge = if (showQualityBadge) badgeText else null
 
@@ -1005,8 +1028,10 @@ internal fun BitChordPlayerStyle(
                                 onMoreLongClick = { actions.onEditPlayer() },
                             )
                             BitChordLyricStrip(
-                                currentLine = activeLyricLine,
+                                currentRow1 = activeLyricRow1,
                                 nextLine = nextLyricLine,
+                                positionProvider = { lyricsPosition.positionMs() },
+                                isPlaying = isPlaying,
                                 mode = lyricLinesMode,
                                 chrome = chrome,
                                 onClick = { actions.onLyrics?.invoke() },
@@ -1186,8 +1211,10 @@ internal fun BitChordPlayerStyle(
 
                     if (!compact) {
                         BitChordLyricStrip(
-                            currentLine = activeLyricLine,
+                            currentRow1 = activeLyricRow1,
                             nextLine = nextLyricLine,
+                            positionProvider = { lyricsPosition.positionMs() },
+                            isPlaying = isPlaying,
                             mode = lyricLinesMode,
                             chrome = chrome,
                             onClick = { actions.onLyrics?.invoke() },
@@ -1515,15 +1542,28 @@ private fun BitChordSongInfoRow(
     }
 }
 
+private sealed interface BitChordLyricRow1 {
+    data class Text(val text: String) : BitChordLyricRow1
+    data class Interlude(val startMs: Long, val endMs: Long) : BitChordLyricRow1
+}
+
+private fun isInterludeMarker(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return true
+    return trimmed.all { it == '.' || it == '…' || it == '•' || it == '·' || it == '♪' || it == '♫' || it == ' ' }
+}
+
 @Composable
 private fun BitChordLyricStrip(
-    currentLine: String?,
+    currentRow1: BitChordLyricRow1?,
     nextLine: String?,
+    positionProvider: () -> Long,
+    isPlaying: Boolean,
     mode: BitChordLyricLines,
     chrome: Boolean,
     onClick: () -> Unit,
 ) {
-    val hasAny = !currentLine.isNullOrBlank() || !nextLine.isNullOrBlank()
+    val hasAny = currentRow1 != null || !nextLine.isNullOrBlank()
     val targetHeight = when {
         mode == BitChordLyricLines.OFF || !hasAny -> 0.dp
         mode == BitChordLyricLines.TWO_LINES -> 46.dp
@@ -1549,24 +1589,40 @@ private fun BitChordLyricStrip(
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
                 AnimatedContent(
-                    targetState = currentLine.orEmpty(),
+                    targetState = currentRow1,
+                    contentKey = { row ->
+                        when (row) {
+                            is BitChordLyricRow1.Text -> "t:${row.text}"
+                            is BitChordLyricRow1.Interlude -> "i:${row.startMs}:${row.endMs}"
+                            null -> "n"
+                        }
+                    },
                     transitionSpec = {
                         (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(220))) togetherWith
                             (slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(160)))
                     },
                     label = "bcLyricLine1",
-                ) { line ->
-                    Text(
-                        text = line,
-                        color = Color.White,
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.5.sp,
-                        lineHeight = 19.sp,
-                        letterSpacing = (-0.2).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                ) { row1 ->
+                    when (row1) {
+                        is BitChordLyricRow1.Interlude -> BitChordInterludeDots(
+                            startMs = row1.startMs,
+                            endMs = row1.endMs,
+                            positionProvider = positionProvider,
+                            isPlaying = isPlaying,
+                        )
+                        is BitChordLyricRow1.Text -> Text(
+                            text = row1.text,
+                            color = Color.White,
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
+                            lineHeight = 19.sp,
+                            letterSpacing = (-0.2).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        null -> Spacer(Modifier.height(19.dp))
+                    }
                 }
                 if (mode == BitChordLyricLines.TWO_LINES) {
                     Crossfade(
@@ -1591,6 +1647,53 @@ private fun BitChordLyricStrip(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BitChordInterludeDots(
+    startMs: Long,
+    endMs: Long,
+    positionProvider: () -> Long,
+    isPlaying: Boolean,
+) {
+    val frameMs = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) {
+            withFrameMillis { frameMs.longValue = it }
+            return@LaunchedEffect
+        }
+        while (true) {
+            withFrameMillis { frameMs.longValue = it }
+        }
+    }
+    Canvas(
+        modifier = Modifier
+            .width(38.dp)
+            .height(19.dp),
+    ) {
+        val nowMs = frameMs.longValue
+        val span = (endMs - startMs).coerceAtLeast(1L).toFloat()
+        val progress = ((positionProvider() - startMs).toFloat() / span).coerceIn(0f, 1f)
+        val dotRadius = 3.2.dp.toPx()
+        val dotGap = 6.dp.toPx()
+        val bobAmp = 1.4.dp.toPx()
+        val centerY = size.height / 2f
+        val slice = 1f / 3f
+        for (i in 0 until 3) {
+            val local = ((progress - i * slice) / (slice * 0.55f)).coerceIn(0f, 1f)
+            val smooth = local * local * (3f - 2f * local)
+            val alpha = 0.28f + 0.72f * smooth
+            val scale = 0.86f + 0.14f * smooth
+            val phase = (nowMs / 2_600f) * (2f * PI.toFloat()) - i * 0.9f
+            val bobY = if (isPlaying) sin(phase) * bobAmp else 0f
+            val cx = dotRadius + i * (dotRadius * 2f + dotGap)
+            drawCircle(
+                color = Color.White.copy(alpha = alpha),
+                radius = dotRadius * scale,
+                center = Offset(cx, centerY + bobY),
+            )
         }
     }
 }
