@@ -1244,6 +1244,8 @@ internal fun BitChordPlayerStyle(
                         showTotalDuration = showTotalDuration,
                         preview = preview,
                         chrome = chrome,
+                        compact = compact,
+                        onSeekCommit = { connection?.seekTo(it) },
                         onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
                         onBadgeLongClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
