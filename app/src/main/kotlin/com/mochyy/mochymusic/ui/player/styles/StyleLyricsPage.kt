@@ -87,7 +87,7 @@ fun StyleQueuePage(
     modifier: Modifier = Modifier,
     onCoveredChange: (Boolean) -> Unit = {},
 ) {
-    StyleOverlayPage(open = open, onClose = onClose, modifier = modifier, onCoveredChange = onCoveredChange, hideHeader = LookTheme.treeQueue) { nav, _ ->
+    StyleOverlayPage(open = open, onClose = onClose, modifier = modifier, onCoveredChange = onCoveredChange, hideHeader = LookTheme.treeQueue, headerEndPadding = 136.dp) { nav, _ ->
         QueueScreen(
             onClose = onClose,
             contentBottomInset = nav + 28.dp,
@@ -107,6 +107,7 @@ private fun StyleOverlayPage(
     // the rows fade one by one instead of in one buffer, which would cut soft-lit lyrics off from the background
     modulateAlpha: Boolean = false,
     hideHeader: Boolean = false,
+    headerEndPadding: Dp = 24.dp,
     content: @Composable (nav: Dp, backgroundStyle: com.mochyy.mochymusic.constants.PlayerBackgroundStyle) -> Unit,
 ) {
     val shown = remember { Animatable(0f) }
@@ -183,7 +184,7 @@ private fun StyleOverlayPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .stableStatusBarsPadding()
-                    .padding(start = LyricsHeaderArtX, top = LyricsHeaderArtTopFromStatusBar, end = 24.dp),
+                    .padding(start = LyricsHeaderArtX, top = LyricsHeaderArtTopFromStatusBar, end = headerEndPadding),
             ) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(

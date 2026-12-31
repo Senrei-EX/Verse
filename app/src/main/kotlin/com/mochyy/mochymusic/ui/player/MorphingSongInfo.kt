@@ -38,8 +38,8 @@ private val HeaderEndMargin = LyricsHeaderArtX
 /** A title too long for the header fades out over this much of its right end. */
 private val TitleEndFade = 20.dp
 
-// the queue page's heart chip and a gap before it, kept clear of the title (its 34dp, 10dp of gap, from its own edge margin to the title's)
-private val ChipRoom = 34.dp + 10.dp + com.mochyy.mochymusic.constants.PlayerHorizontalPadding - LyricsHeaderArtX
+// the queue page's search + heart chips and gaps before them, kept clear of the title
+private val ChipRoom = 34.dp + 8.dp + 34.dp + 12.dp + com.mochyy.mochymusic.constants.PlayerHorizontalPadding - LyricsHeaderArtX
 
 // with the chip there the fade runs longer, so the title has faded out well before it
 private val ChipEndFade = 32.dp

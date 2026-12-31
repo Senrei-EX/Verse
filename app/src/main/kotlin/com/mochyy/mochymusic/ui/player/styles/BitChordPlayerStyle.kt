@@ -1326,20 +1326,24 @@ internal fun BitChordPlayerStyle(
                             preview = preview,
                             morphPages = morphPages,
                         )
-                        // Subtle top scrim keeps status bar icons and BottomSheetPlayer's native PlayerHandle crisp
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(if (compact) 18.dp else insets.top + 48.dp)
-                                .align(Alignment.TopCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.28f),
-                                        1f to Color.Transparent,
-                                    ),
-                                ),
-                        )
                     }
+                    // Subtle top scrim kept outside playerCoverEnd so it fades smoothly during return instead of snapping on handoff
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (compact) 18.dp else insets.top + 48.dp)
+                            .align(Alignment.TopCenter)
+                            .graphicsLayer {
+                                val f = morphPages?.flown() ?: 0f
+                                alpha = (1f - f * 2f).coerceIn(0f, 1f)
+                            }
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.28f),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                    )
                 } else {
                     Box(
                         modifier = Modifier
@@ -1747,13 +1751,14 @@ private fun BitChordAnimatedCanvasOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (preview) return
-    val showing = rememberStyleShowing()
+    val sheet = LocalPlayerBottomSheetState.current
     val obscured = LocalAppContentObscured.current
-    val shown by remember(showing) { derivedStateOf { showing() && !obscured.value } }
+    // Keep TextureView mounted while the player sheet is open (pause + fade instead of destroying/recreating on Lyrics open)
+    val mounted by remember(sheet) { derivedStateOf { (sheet == null || sheet.progress > 0f) && !obscured.value } }
     val animatedCovers by rememberPreference(CanvasThumbnailAnimationKey, defaultValue = true)
     val wifiOnly by rememberPreference(CanvasWifiOnlyKey, defaultValue = true)
     val dataSaving = rememberDataSaverActive()
-    if (!shown || !animatedCovers || dataSaving) return
+    if (!mounted || !animatedCovers || dataSaving) return
 
     val context = LocalContext.current
     val connection = LocalPlayerConnection.current ?: return
@@ -1787,8 +1792,9 @@ private fun BitChordAnimatedCanvasOverlay(
     val url = canvasUrl
     if (url.isNullOrBlank()) return
 
-    val isOpen by remember(morphPages) {
-        derivedStateOf { (morphPages?.flown() ?: 0f) < 0.08f }
+    val showing = rememberStyleShowing()
+    val isOpen by remember(morphPages, showing) {
+        derivedStateOf { showing() && (morphPages?.flown() ?: 0f) < 0.08f }
     }
     Box(
         modifier = modifier

@@ -197,9 +197,15 @@ internal fun FlyingCover(pages: PlayerPages, motion: PageMotions) {
                 }) { drawLayer(big.layer) }
                 val melts = big.melts ?: return@drawBehind
                 if (p >= WholeBy) return@drawBehind
-                val foot = Color.Black.copy(alpha = smooth(p / WholeBy))
+                val footAlpha = smooth(p / WholeBy)
+                val stops = Array(17) { i ->
+                    val t = i / 16f
+                    val pos = lerp(melts.start, melts.endInclusive, t)
+                    val a = lerp(1f, footAlpha, t * t * (3f - 2f * t))
+                    pos to Color.Black.copy(alpha = a)
+                }
                 drawRect(
-                    Brush.verticalGradient(melts.start to Color.Black, melts.endInclusive to foot, startY = box.top, endY = box.bottom),
+                    Brush.verticalGradient(colorStops = stops, startY = box.top, endY = box.bottom),
                     blendMode = BlendMode.DstIn,
                 )
             },
@@ -223,7 +229,7 @@ private fun SkinBlock.holdsCover(): Boolean = when (this) {
 private const val WholeBy = 0.45f
 private const val ContentLag = 50L
 private val Lands = spring<Float>(dampingRatio = 0.82f, stiffness = 215f, visibilityThreshold = 0.0005f)
-private val Returns = spring<Float>(dampingRatio = 0.88f, stiffness = 260f, visibilityThreshold = 0.0005f)
+private val Returns = spring<Float>(dampingRatio = 0.96f, stiffness = 320f, visibilityThreshold = 0.005f)
 private val Rises = spring<Float>(dampingRatio = 0.86f, stiffness = 210f, visibilityThreshold = 0.0005f)
 private val Sinks = spring<Float>(dampingRatio = 1f, stiffness = 900f)
 private val Crossfade = spring<Float>(dampingRatio = 1f, stiffness = 420f)

@@ -197,7 +197,7 @@ internal fun BitChordQueuePage(
                                 .padding(
                                     start = LyricsHeaderArtX,
                                     top = LyricsHeaderArtTopFromStatusBar,
-                                    end = 128.dp,
+                                    end = 136.dp,
                                 ),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
