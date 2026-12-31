@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 class YouTubeQueue(
     private var endpoint: WatchEndpoint,
     override val preloadItem: MediaMetadata? = null,
+    private val forceSmartMix: Boolean = false,
 ) : Queue {
     private var continuation: String? = null
     private var failedPageLoads = 0
@@ -28,6 +29,8 @@ class YouTubeQueue(
         private set
 
     override val isSongRadio: Boolean get() = isSongRadioEndpoint(endpoint)
+
+    override val isSmartMix: Boolean get() = isMix()
 
     override suspend fun getInitialStatus(): Queue.Status {
         return withContext(IO) {
@@ -210,6 +213,7 @@ class YouTubeQueue(
 
     // a song on its own or a radio is youtube picking for you, curated (RDCLAK) and normal playlists and albums play as they are
     private fun isMix(): Boolean {
+        if (forceSmartMix) return true
         val playlistId = endpoint.playlistId ?: return true
         return playlistId.startsWith("RD") && !playlistId.startsWith("RDCLAK")
     }
@@ -238,8 +242,10 @@ class YouTubeQueue(
 
         // makes a standalone song click, not from an album or playlist, start the song's youtube music radio mix insted of a bare single video endpoint
         fun forSong(endpoint: WatchEndpoint?, song: MediaMetadata): YouTubeQueue {
-            val resolved = if (endpoint?.playlistId != null) endpoint else radioWatchEndpoint(song.id)
-            return YouTubeQueue(resolved, song)
+            val pid = endpoint?.playlistId
+            val isStandaloneOrMix = pid == null || pid.startsWith("RD")
+            val resolved = if (pid != null) endpoint else radioWatchEndpoint(song.id)
+            return YouTubeQueue(resolved, song, forceSmartMix = isStandaloneOrMix)
         }
 
         fun radio(videoId: String): YouTubeQueue =

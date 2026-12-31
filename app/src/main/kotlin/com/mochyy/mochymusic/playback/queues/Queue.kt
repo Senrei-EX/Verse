@@ -18,6 +18,9 @@ interface Queue {
     // a song's own radio, picked on its own: it keeps finding more like it whatever the autoplay switch, which is for what follows a playlist or an album
     val isSongRadio: Boolean get() = false
 
+    // True when upcoming tracks represent a smart mix/radio eligible for Smart Queue ranking & UI badges.
+    val isSmartMix: Boolean get() = false
+
     suspend fun getInitialStatus(): Status
 
     fun hasNextPage(): Boolean

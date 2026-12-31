@@ -505,6 +505,7 @@ private fun PlayerSheet(
     var styleLyricsOpen by remember { mutableStateOf(false) }
     // the queue, opened over the poster from its chevron menu
     var styleQueueOpen by remember { mutableStateOf(false) }
+    val currentStylePageOpen by androidx.compose.runtime.rememberUpdatedState(styleLyricsOpen || styleQueueOpen)
     // either page fully up: the style under it stops drawing, and its clocks stop with it
     var styleCovered by remember { mutableStateOf(false) }
     var styleQueueCovered by remember { mutableStateOf(false) }
@@ -887,7 +888,7 @@ private fun PlayerSheet(
                 override fun canCollapseFrom(start: Offset): Boolean {
                     // Never collapse the player from a touch starting on the bottom lyrics/queue pill or bottom card deck (protects taps on sensitive/high-DPI touchscreens)
                     if (rects.bottomBar?.inflate(bottomBarGuardPx)?.contains(start) == true) return false
-                    if (!owned()) return true
+                    if (!owned()) return !currentStylePageOpen
                     val pageOpen = transition.page != PlayerPage.NONE
                     // down to the cover's top when there's room above it, with a page open the cover is the header thumbnail inside the strip anyway
                     val coverTop = if (pageOpen) null else rects.cover?.top
@@ -1179,7 +1180,7 @@ private fun PlayerSheet(
                                 onVerticalDrag = { _, amount ->
                                     // a swipe down anywhere on a style closes the player like the flagship, summed because a fast screen splits a steady swipe into moves too small to pass the bar
                                     pulled += amount
-                                    if (!closing && (amount > 6f || pulled > closePx)) {
+                                    if (!closing && !styleLyricsOpen && !styleQueueOpen && (amount > 6f || pulled > closePx)) {
                                         closing = true
                                         bitChordSwipeUpProgress.floatValue = 0f
                                         state.collapseSoft()
@@ -1283,6 +1284,7 @@ private fun PlayerSheet(
                     sheet = state,
                     statusBarTop = statusBarTopInset,
                     enabled = { !studio.engaged },
+                    style = if (playerStyle == PlayerStyle.BITCHORD) bitChordHandleStyle else com.mochyy.mochymusic.constants.BitChordHandleStyle.CLASSIC,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 return@BottomSheet

@@ -140,6 +140,7 @@ fun QueueScreen(
     val currentIndex = snapshot.currentIndex
     val queueTitle = snapshot.title
     val trackInfo by playerConnection.uiState.trackInfo.collectAsState()
+    val smartQueueActive by playerConnection.smartQueueActive.collectAsState()
     val haptic = LocalHapticFeedback.current
 
     val playerRows = remember(queueItems, currentIndex, showPlaying) { buildQueueRows(queueItems, currentIndex, showPlaying) }
@@ -472,6 +473,7 @@ fun QueueScreen(
                     is QueueRow.Header -> QueueSectionHeader(
                         section = row.section,
                         queueTitle = queueTitle,
+                        smartQueueActive = smartQueueActive,
                         showClearUpcoming = hasUpcomingSongs && (
                             (row.section == QueueSection.NEXT_IN_QUEUE && hasNextSection) ||
                                 (row.section == QueueSection.CONTINUE && !hasNextSection)
@@ -667,6 +669,7 @@ private fun precedingUid(rows: List<QueueRow>, index: Int, currentUid: Int?): In
 private fun QueueSectionHeader(
     section: QueueSection,
     queueTitle: String?,
+    smartQueueActive: Boolean = false,
     showClearUpcoming: Boolean = false,
     onClearHistory: () -> Unit,
     onClearUpcoming: () -> Unit = {},
@@ -688,7 +691,11 @@ private fun QueueSectionHeader(
     }
     val subtitle = when (section) {
         QueueSection.HISTORY, QueueSection.NOW_PLAYING, QueueSection.NEXT_IN_QUEUE -> null
-        QueueSection.CONTINUE -> fromTitle
+        QueueSection.CONTINUE -> if (smartQueueActive) {
+            if (queueTitle.isNullOrBlank()) similar else "Smart Queue \u00B7 $queueTitle"
+        } else {
+            fromTitle
+        }
         QueueSection.AUTOPLAY -> similar
     }
 
@@ -730,6 +737,48 @@ private fun QueueSectionHeader(
                         .clickable(onClick = onClearHistory)
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
+            }
+            section == QueueSection.CONTINUE && smartQueueActive -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable(onClick = onRefreshSmartQueue)
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.refresh),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.verse_queue_refresh),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                    if (showClearUpcoming) {
+                        Text(
+                            text = stringResource(R.string.verse_queue_clear_upcoming),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable(onClick = onClearUpcoming)
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
             }
             section == QueueSection.AUTOPLAY -> {
                 Row(

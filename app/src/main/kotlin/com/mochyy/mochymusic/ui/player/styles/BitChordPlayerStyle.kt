@@ -18,6 +18,7 @@ import android.media.AudioManager
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -84,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -2032,6 +2034,9 @@ private fun BitChordLyricStrip(
                 ) {
                     AnimatedContent(
                         targetState = currentRow1,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clipToBounds(),
                         contentKey = { row ->
                             when (row) {
                                 is BitChordLyricRow1.Text -> "t:${row.text}"
@@ -2040,8 +2045,10 @@ private fun BitChordLyricStrip(
                             }
                         },
                         transitionSpec = {
-                            (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(220))) togetherWith
-                                (slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(160)))
+                            (slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it } +
+                                fadeIn(tween(260))) togetherWith
+                                (slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { -it } +
+                                    fadeOut(tween(200))) using SizeTransform(clip = true)
                         },
                         label = "bcLyricLine1",
                     ) { row1 ->
@@ -2067,9 +2074,17 @@ private fun BitChordLyricStrip(
                         }
                     }
                     if (mode == BitChordLyricLines.TWO_LINES) {
-                        Crossfade(
+                        AnimatedContent(
                             targetState = nextLine.orEmpty(),
-                            animationSpec = tween(220),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clipToBounds(),
+                            transitionSpec = {
+                                (slideInVertically(tween(320, delayMillis = 35, easing = FastOutSlowInEasing)) { it } +
+                                    fadeIn(tween(280, delayMillis = 35))) togetherWith
+                                    (slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it } +
+                                        fadeOut(tween(180))) using SizeTransform(clip = true)
+                            },
                             label = "bcLyricLine2",
                         ) { line ->
                             if (line.isNotBlank()) {
@@ -2084,6 +2099,8 @@ private fun BitChordLyricStrip(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            } else {
+                                Spacer(Modifier.height(18.dp))
                             }
                         }
                     }

@@ -370,4 +370,10 @@
     <string name="verse_device_connect">Connect</string>
     <string name="verse_device_disconnect">Disconnect</string>
     <string name="verse_device_scanning_hint">Scanning for nearby devices…</string>
+    <!-- Verse Smart Queue Hub controls -->
+    <string name="verse_hub_smart_queue">Smart Queue</string>
+    <string name="verse_hub_smart_queue_desc">Keep recommendations balanced &amp; mood-matched across non-album playback</string>
+    <string name="verse_hub_smart_queue_reset">Reset Smart Queue memory</string>
+    <string name="verse_hub_smart_queue_reset_desc">Clear recent skip &amp; artist affinity history for this session</string>
+    <string name="verse_hub_smart_queue_reset_done">Smart Queue session memory cleared</string>
 </resources>

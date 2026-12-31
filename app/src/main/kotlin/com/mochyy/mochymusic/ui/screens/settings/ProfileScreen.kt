@@ -900,6 +900,7 @@ fun ProfileScreen(navController: NavController) {
                         val (autoExportOn, setAutoExportOn) = rememberPreference(com.mochyy.mochymusic.constants.AutoExportDownloadsKey, com.mochyy.mochymusic.constants.AutoExportDownloadsDefault)
                         val (rotateOn, setRotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
                         val (offlineOn, setOfflineOn) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
+                        val (smartQueueOn, setSmartQueueOn) = rememberPreference(com.mochyy.mochymusic.constants.VerseSmartQueueKey, true)
                         val offlineCount by remember(database) { database.localSongsByRowIdAsc().map { it.size } }.collectAsState(initial = 0)
 
                         VerseHubStatusStrip(
@@ -915,6 +916,8 @@ fun ProfileScreen(navController: NavController) {
                             onRotateChange = setRotateOn,
                             offlineOn = offlineOn,
                             onOfflineChange = setOfflineOn,
+                            smartQueueOn = smartQueueOn,
+                            onSmartQueueChange = setSmartQueueOn,
                         )
                         Spacer(Modifier.height(14.dp))
 
@@ -1001,6 +1004,13 @@ fun ProfileScreen(navController: NavController) {
                             },
                             onBackup = { backupLauncher.launch("verse-settings-backup.json") },
                             onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            onResetSmartQueue = {
+                                com.mochyy.mochymusic.playback.queues.VerseSmartQueue.resetSession()
+                                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                    hubContext.getString(R.string.verse_hub_smart_queue_reset_done),
+                                    iconRes = R.drawable.refresh,
+                                )
+                            },
                         )
                         Spacer(Modifier.height(24.dp))
 
@@ -1642,6 +1652,8 @@ private fun VerseQuickTogglesCard(
     onRotateChange: (Boolean) -> Unit,
     offlineOn: Boolean,
     onOfflineChange: (Boolean) -> Unit,
+    smartQueueOn: Boolean,
+    onSmartQueueChange: (Boolean) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -1678,6 +1690,13 @@ private fun VerseQuickTogglesCard(
             subtitle = stringResource(R.string.verse_hub_offline_mode_desc),
             checked = offlineOn,
             onCheckedChange = onOfflineChange,
+        )
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+        VerseQuickToggleRow(
+            title = stringResource(R.string.verse_hub_smart_queue),
+            subtitle = stringResource(R.string.verse_hub_smart_queue_desc),
+            checked = smartQueueOn,
+            onCheckedChange = onSmartQueueChange,
         )
     }
 }
@@ -1790,6 +1809,7 @@ private fun VerseToolsCard(
     onScanLocal: () -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
+    onResetSmartQueue: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -1826,6 +1846,13 @@ private fun VerseToolsCard(
             title = stringResource(R.string.verse_hub_restore_settings),
             subtitle = stringResource(R.string.verse_hub_restore_settings_desc),
             onClick = onRestore,
+        )
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+        VerseToolRow(
+            iconRes = R.drawable.refresh,
+            title = stringResource(R.string.verse_hub_smart_queue_reset),
+            subtitle = stringResource(R.string.verse_hub_smart_queue_reset_desc),
+            onClick = onResetSmartQueue,
         )
     }
 }

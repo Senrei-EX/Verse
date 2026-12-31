@@ -962,8 +962,15 @@ class MusicService :
     val automixItems = MutableStateFlow<List<MediaItem>>(emptyList())
     val queueMoodChips = MutableStateFlow<List<com.mochyy.mochymusic.module.catalog.QueueChip>>(emptyList())
     val queueMoodLoading = MutableStateFlow(false)
+    val smartQueueActive = MutableStateFlow(false)
     private var queueMoodSeedId: String? = null
     private var queueMoodJob: Job? = null
+
+    private fun syncSmartQueueActive() {
+        smartQueueActive.value =
+            com.mochyy.mochymusic.playback.queues.VerseSmartQueue.enabled &&
+                (currentQueue.isSmartMix || radioByChoice)
+    }
 
     private var originalQueueSize: Int = 0
 
@@ -1447,6 +1454,7 @@ class MusicService :
 
         dataStore.data.map { it[com.mochyy.mochymusic.constants.VerseSmartQueueKey] ?: true }.distinctUntilChanged().collect(scope) { on ->
             com.mochyy.mochymusic.playback.queues.VerseSmartQueue.enabled = on
+            syncSmartQueueActive()
         }
 
         playerVolume.debounce(1000).collect(scope) { volume ->
@@ -2642,6 +2650,7 @@ class MusicService :
         if (queue !== pausedRestore || playWhenReady) pausedRestore = null
         currentQueue = queue
         radioByChoice = false
+        syncSmartQueueActive()
         val listQueue = queue as? ListQueue
         if (listQueue?.playlistId != null) {
             // Keep offload off while loading a playlist that may have Mix It enabled so PCM reaches the transition renderer
@@ -3274,6 +3283,7 @@ class MusicService :
                     }
                     currentQueue = YouTubeQueue(result.endpoint)
                     radioByChoice = true
+                    syncSmartQueueActive()
                     if (dataStore.get(PersistentQueueKey, true)) saveQueueToDisk()
                 }
                 if (result.chips.isNotEmpty()) {
@@ -3308,6 +3318,7 @@ class MusicService :
                 applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
             }
             if (dataStore.get(PersistentQueueKey, true)) saveQueueToDisk()
+            syncSmartQueueActive()
             com.mochyy.mochymusic.ui.component.TopToaster.show(
                 getString(R.string.verse_queue_refreshed),
                 iconRes = R.drawable.refresh,
@@ -3322,6 +3333,7 @@ class MusicService :
         if (start in 1 until count) {
             player.removeMediaItems(start, count)
             if (dataStore.get(PersistentQueueKey, true)) saveQueueToDisk()
+            syncSmartQueueActive()
             com.mochyy.mochymusic.ui.component.TopToaster.show(
                 getString(R.string.verse_queue_cleared_upcoming),
                 iconRes = R.drawable.queue_music,

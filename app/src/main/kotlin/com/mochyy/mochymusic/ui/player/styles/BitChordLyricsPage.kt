@@ -8,6 +8,7 @@ package com.mochyy.mochymusic.ui.player.styles
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -34,18 +35,26 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -149,8 +158,15 @@ internal fun BitChordLyricsPage(
     }
 
     val smallCornerPx = with(density) { 12.dp.toPx() }
+    val pullDownToClose = rememberPullDownToCloseConnection(onClose = onClose)
+    val currentOnClose by rememberUpdatedState(onClose)
+    val headerClosePx = with(density) { 42.dp.toPx() }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(pullDownToClose),
+    ) {
         val pageWidth = maxWidth
         val pageHeight = maxHeight
 
@@ -183,6 +199,22 @@ internal fun BitChordLyricsPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .pointerInput(open) {
+                                    if (!open) return@pointerInput
+                                    var pulled = 0f
+                                    var closed = false
+                                    detectVerticalDragGestures(
+                                        onDragStart = { pulled = 0f; closed = false },
+                                        onDragEnd = { pulled = 0f; closed = false },
+                                        onDragCancel = { pulled = 0f; closed = false },
+                                    ) { _, dy ->
+                                        pulled += dy
+                                        if (!closed && pulled > headerClosePx) {
+                                            closed = true
+                                            currentOnClose()
+                                        }
+                                    }
+                                }
                                 .stableStatusBarsPadding()
                                 .padding(
                                     start = LyricsHeaderArtX,
@@ -343,5 +375,68 @@ internal fun BitChordLyricsPage(
 
         // Layer 2: Flying cover morph drawn over player & lyrics header
         FlyingCover(pages, motion)
+    }
+}
+
+@Composable
+internal fun rememberPullDownToCloseConnection(
+    thresholdDp: Dp = 84.dp,
+    onClose: () -> Unit,
+): NestedScrollConnection {
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val currentOnClose by rememberUpdatedState(onClose)
+    return remember(density, thresholdDp) {
+        val thresholdPx = with(density) { thresholdDp.toPx() }
+        val flingMinPx = with(density) { 28.dp.toPx() }
+        object : NestedScrollConnection {
+            private var pullPx = 0f
+            private var fired = false
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f) {
+                    pullPx = 0f
+                    fired = false
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    if (consumed.y == 0f) {
+                        pullPx += available.y
+                        if (!fired && pullPx >= thresholdPx) {
+                            fired = true
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnClose()
+                        }
+                    }
+                    // Consume downward overscroll so it never collapses the outer player sheet straight to Home.
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!fired && available.y > 900f && pullPx >= flingMinPx) {
+                    fired = true
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    currentOnClose()
+                    return available
+                }
+                if (pullPx > 0f) return available
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                pullPx = 0f
+                fired = false
+                return Velocity.Zero
+            }
+        }
     }
 }

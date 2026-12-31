@@ -369,6 +369,7 @@ class PlayerConnection(
     val queueTitle = MutableStateFlow<String?>(null)
     val queueMoodChips get() = service.queueMoodChips
     val queueMoodLoading get() = service.queueMoodLoading
+    val smartQueueActive get() = service.smartQueueActive
     val queueWindows = MutableStateFlow<List<Timeline.Window>>(emptyList())
     val currentMediaItemIndex = MutableStateFlow(-1)
     val currentWindowIndex = MutableStateFlow(-1)
@@ -707,6 +708,8 @@ class PlayerConnection(
     fun refreshSmartQueue() = service.refreshSmartQueue()
 
     fun clearUpcomingQueue() = service.clearUpcomingQueue()
+
+    fun resetSmartQueueSession() = com.mochyy.mochymusic.playback.queues.VerseSmartQueue.resetSession()
 
     fun playNext(item: MediaItem) = playNext(listOf(item))
 

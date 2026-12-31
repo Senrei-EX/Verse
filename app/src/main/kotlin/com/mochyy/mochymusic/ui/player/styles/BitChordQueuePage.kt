@@ -8,6 +8,7 @@ package com.mochyy.mochymusic.ui.player.styles
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -131,8 +134,15 @@ internal fun BitChordQueuePage(
     }
 
     val smallCornerPx = with(density) { 12.dp.toPx() }
+    val pullDownToClose = rememberPullDownToCloseConnection(onClose = onClose)
+    val currentOnClose by rememberUpdatedState(onClose)
+    val headerClosePx = with(density) { 42.dp.toPx() }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(pullDownToClose),
+    ) {
         val pageWidth = maxWidth
         val pageHeight = maxHeight
 
@@ -165,6 +175,22 @@ internal fun BitChordQueuePage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .pointerInput(open) {
+                                    if (!open) return@pointerInput
+                                    var pulled = 0f
+                                    var closed = false
+                                    detectVerticalDragGestures(
+                                        onDragStart = { pulled = 0f; closed = false },
+                                        onDragEnd = { pulled = 0f; closed = false },
+                                        onDragCancel = { pulled = 0f; closed = false },
+                                    ) { _, dy ->
+                                        pulled += dy
+                                        if (!closed && pulled > headerClosePx) {
+                                            closed = true
+                                            currentOnClose()
+                                        }
+                                    }
+                                }
                                 .stableStatusBarsPadding()
                                 .padding(
                                     start = LyricsHeaderArtX,

@@ -77,6 +77,15 @@ object VerseSmartQueue {
         }
     }
 
+    fun resetSession() {
+        synchronized(lock) {
+            recentPlayedIds.clear()
+            quickSkippedSongIds.clear()
+            artistSkipScore.clear()
+            artistAffinityScore.clear()
+        }
+    }
+
     internal enum class ScriptFamily {
         LATIN,
         HANGUL,
