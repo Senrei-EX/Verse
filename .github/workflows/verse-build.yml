@@ -98,12 +98,28 @@ jobs:
           ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
         run: |
           chmod +x gradlew
+          echo "Runner specs:"
+          nproc
+          free -h
+          ram_mb=$(free -m | awk '/^Mem:/ {print $2}')
+          gradle_args=""
+          if [ "$ram_mb" -lt 12000 ]; then
+            echo "Private/7GB-class runner detected (${ram_mb} MB RAM): enabling 4G swap + single-JVM heap."
+            sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+            free -h
+            gradle_args="-Dorg.gradle.jvmargs=-Xmx4608m -Dkotlin.compiler.execution.strategy=in-process --max-workers=2"
+          else
+            gradle_args="-Dorg.gradle.jvmargs=-Xmx6144m -Dkotlin.daemon.jvm.options=-Xmx5120m"
+          fi
           if [ "$VARIANT" = "fast" ]; then
             task=":app:assembleArm64FossFast"
           else
             task=":app:assembleArm64FossRelease"
           fi
-          ./gradlew "$task" --no-configuration-cache --console=plain --warning-mode summary
+          ./gradlew "$task" $gradle_args --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Verify APK signature & prepare output
         run: |
