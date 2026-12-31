@@ -117,8 +117,10 @@ class SourceModules @Inject constructor(
     fun isUsable(id: String): Boolean = isEnabled(id) &&
         ((id == YouTubeId && CatalogBackend.isAvailable.value) || runCatching { module(id)?.accountState() }.getOrNull() is AccountState.SignedIn)
 
-    /** whether [id] can play now and isn't paused in the app graph's stream stack */
-    fun isUsableForStream(id: String): Boolean = isUsable(id) && !AppRoutes.isPaused(Slot.Stream, id)
+    /** whether [id] can play now and isn't paused in the app graph's stream stack or Verse Hub */
+    fun isUsableForStream(id: String): Boolean = isUsable(id) &&
+        !AppRoutes.isPaused(Slot.Stream, id) &&
+        !VerseProviderHealth.isSessionPaused(id)
 
     /** whether [id] can give a download: active catalog pack when available, or a module when on and signed in */
     fun isUsableForDownload(id: String): Boolean = (id == YouTubeId && CatalogBackend.isAvailable.value) ||
@@ -301,7 +303,18 @@ class SourceModules @Inject constructor(
                         ModuleUrlGuard.sanitizeStream(it.stream, registry.reachOf(id))
                     }?.takeIf { accept(id, it) }
                     ProviderStats.record(slot, id, safe != null)
-                    onAnswer(id, answerOf(result, safe))
+                    val ans = answerOf(result, safe)
+                    if (slot == Slot.Stream) {
+                        val label = when (ans) {
+                            is Answer.Found -> ans.quality.ifBlank { "OK" }
+                            Answer.NotFound -> "Not found"
+                            Answer.Unavailable -> "Unavailable"
+                            Answer.Unplayable -> "Unplayable"
+                            Answer.NoAnswer -> "Timeout / Error"
+                        }
+                        VerseProviderHealth.record(id, safe != null, label)
+                    }
+                    onAnswer(id, ans)
                     if (safe != null) return@withContext Route.Module(module, safe)
                 }
             }
@@ -323,7 +336,18 @@ class SourceModules @Inject constructor(
                     ModuleUrlGuard.sanitizeStream(it.stream, registry.reachOf(id))
                 }?.takeIf { accept(id, it) }
                 ProviderStats.record(slot, id, safe != null)
-                onAnswer(id, answerOf(result, safe))
+                val ans = answerOf(result, safe)
+                if (slot == Slot.Stream) {
+                    val label = when (ans) {
+                        is Answer.Found -> ans.quality.ifBlank { "OK" }
+                        Answer.NotFound -> "Not found"
+                        Answer.Unavailable -> "Unavailable"
+                        Answer.Unplayable -> "Unplayable"
+                        Answer.NoAnswer -> "Timeout / Error"
+                    }
+                    VerseProviderHealth.record(id, safe != null, label)
+                }
+                onAnswer(id, ans)
                 safe?.let { Route.Module(module, it) }
             }
             winner ?: if (YouTubeId in asked) Route.YouTube else Route.Exhausted

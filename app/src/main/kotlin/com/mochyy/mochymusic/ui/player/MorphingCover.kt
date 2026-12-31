@@ -1541,6 +1541,12 @@ fun MorphingCover(
         }
 
         if (moduleMini == null) {
+            MiniProgressHairline(
+                progressProvider = progressProvider,
+                endpointsPx = endpointsPx,
+                pillFrame = pillFrame,
+            )
+
             MiniSongInfo(
                 carousel = carousel,
                 trackInfo = trackInfo,
@@ -1775,6 +1781,52 @@ private fun MiniSongInfo(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniProgressHairline(
+    progressProvider: () -> Float,
+    endpointsPx: MorphEndpointsPx,
+    pillFrame: com.mochyy.mochymusic.ui.component.MiniPillFrame,
+) {
+    val visible by remember { derivedStateOf { progressProvider() < PILL_FADE_END } }
+    if (!visible) return
+    val connection = LocalPlayerConnection.current ?: return
+    val progress by connection.uiState.progressState.collectAsState()
+    val fraction = if (progress.duration > 0L) {
+        (progress.position.toFloat() / progress.duration.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val fillColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+
+    Box(
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val padX = 16.dp.roundToPx()
+                val startPx = pillFrame.start.roundToPx() + padX
+                val endPx = pillFrame.end.roundToPx() + padX
+                val barW = (constraints.maxWidth - startPx - endPx).coerceAtLeast(1)
+                val barH = 2.dp.roundToPx().coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(barW, barH))
+                val y = (endpointsPx.miniHeightPx - 3.dp.toPx()).roundToInt().coerceAtLeast(0)
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(startPx, y)
+                }
+            }
+            .graphicsLayer {
+                alpha = (1f - (progressProvider() / PILL_FADE_END)).coerceIn(0f, 1f)
+            }
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp))
+            .background(trackColor),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction)
+                .height(2.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.dp))
+                .background(fillColor),
+        )
     }
 }
 

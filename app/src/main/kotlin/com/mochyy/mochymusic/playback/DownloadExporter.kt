@@ -21,12 +21,17 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.constants.AutoExportFolderLayout
+import com.mochyy.mochymusic.constants.AutoExportFolderLayoutKey
+import com.mochyy.mochymusic.constants.AutoExportQualityFilter
+import com.mochyy.mochymusic.constants.AutoExportQualityFilterKey
 import com.mochyy.mochymusic.db.MusicDatabase
 import com.mochyy.mochymusic.db.entities.LyricsEntity
 import com.mochyy.mochymusic.db.entities.Song
 import com.mochyy.mochymusic.songedit.LyricsFileReader
 import com.mochyy.mochymusic.ui.utils.resize
 import com.mochyy.mochymusic.utils.DocumentTree
+import com.mochyy.mochymusic.utils.dataStore
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -136,9 +141,14 @@ private class FileExportSink(baseDir: File) : ExportSink {
     }
 }
 
-// writes directly into Music/Verse/Downloaded via MediaStore (API 29+) or public Music dir + media scan (API 24-28), adapted from BitChord's DownloadStore
-private class MediaStoreExportSink(private val context: Context) : ExportSink {
-    override fun folder(path: List<String>): String = VerseMusicSubfolder
+// writes directly into Music/Verse/Downloaded (or a subfolder) via MediaStore (API 29+) or public Music dir + media scan (API 24-28), adapted from BitChord's DownloadStore
+private class MediaStoreExportSink(
+    private val context: Context,
+    subPath: String = "",
+) : ExportSink {
+    private val relSubfolder: String = if (subPath.isBlank()) VerseMusicSubfolder else "$VerseMusicSubfolder/$subPath"
+
+    override fun folder(path: List<String>): String = relSubfolder
 
     override fun write(folderKey: String, name: String, block: (OutputStream) -> Unit): Uri {
         val mime = mimeTypeFor(name)
@@ -160,7 +170,7 @@ private class MediaStoreExportSink(private val context: Context) : ExportSink {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/$VerseMusicSubfolder")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/$relSubfolder")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
@@ -185,7 +195,7 @@ private class MediaStoreExportSink(private val context: Context) : ExportSink {
 
     @Suppress("DEPRECATION")
     private fun writeLegacy(name: String, mime: String, block: (OutputStream) -> Unit): Uri {
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), VerseMusicSubfolder)
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), relSubfolder)
         if (!dir.exists() && !dir.mkdirs()) throw IOException("couldn't create ${dir.path}")
         val target = File(dir, name)
         val part = File(dir, ".$name.part")
@@ -231,13 +241,13 @@ private class MediaStoreExportSink(private val context: Context) : ExportSink {
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                     arrayOf(MediaStore.MediaColumns._ID),
                     "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-                    arrayOf(name, "%$VerseMusicSubfolder%"),
+                    arrayOf(name, "%$relSubfolder%"),
                     null,
                 )?.use { it.moveToFirst() } == true
             }.getOrDefault(false)
         } else {
             @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), VerseMusicSubfolder)
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), relSubfolder)
             File(dir, name).exists()
         }
     }
@@ -286,21 +296,53 @@ class DownloadExporter @Inject constructor(
     /** exports directly into [root]/mochy-preserve using plain file I/O (used for one-tap SD card export) */
     fun startToFolder(root: File, choice: ExportChoice) = launchExport(choice, move = false) { FileExportSink(root) }
 
-    /** exports a single completed download straight into Music/Verse/Downloaded, switches playback to it, and drops the cache copy */
-    suspend fun autoExportDownloadedSong(songId: String): Boolean = withContext(Dispatchers.IO) {
+    private fun isLosslessAudio(audio: CachedAudio): Boolean =
+        audio.extension.equals("flac", ignoreCase = true) ||
+            audio.extension.equals("wav", ignoreCase = true) ||
+            (audio.extension.equals("m4a", ignoreCase = true) && Mp4FlacRemux.flacHeader(audio.spans) != null)
+
+    private suspend fun resolveAutoExportSubfolder(song: Song, layout: AutoExportFolderLayout): String = when (layout) {
+        AutoExportFolderLayout.FLAT -> ""
+        AutoExportFolderLayout.BY_ARTIST -> song.artists.firstOrNull()?.name
+            ?.let { DocumentTree.safeName(it, "") }
+            ?.takeIf { it.isNotBlank() }
+            .orEmpty()
+        AutoExportFolderLayout.BY_PLAYLIST -> {
+            val playlistName = database.playlistIdsContainingSongs(listOf(song.id)).firstOrNull()
+                ?.let { pid -> database.playlist(pid).first()?.playlist?.name }
+                ?.let { DocumentTree.safeName(it, "") }
+                ?.takeIf { it.isNotBlank() }
+            playlistName ?: if (song.song.liked) "Liked" else ""
+        }
+    }
+
+    /** exports a single completed download straight into Music/Verse/Downloaded (respecting filter & folder layout), switches playback to it, and drops the cache copy */
+    suspend fun autoExportDownloadedSong(songId: String, ignoreQualityFilter: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (!inFlightSingleExports.add(songId)) return@withContext false
         try {
             runCatching {
                 val song = database.song(songId).first() ?: return@runCatching false
                 if (song.song.isLocal) return@runCatching true
                 val audio = audioOf(songId) ?: return@runCatching false
+                val prefs = context.dataStore.data.first()
+                val qualityFilter = prefs[AutoExportQualityFilterKey]
+                    ?.let { raw -> AutoExportQualityFilter.entries.firstOrNull { it.name == raw } }
+                    ?: AutoExportQualityFilter.ALL
+                if (!ignoreQualityFilter && qualityFilter == AutoExportQualityFilter.LOSSLESS_ONLY && !isLosslessAudio(audio)) {
+                    return@runCatching false
+                }
+                val folderLayout = prefs[AutoExportFolderLayoutKey]
+                    ?.let { raw -> AutoExportFolderLayout.entries.firstOrNull { it.name == raw } }
+                    ?: AutoExportFolderLayout.FLAT
+                val subPath = resolveAutoExportSubfolder(song, folderLayout)
                 val lyrics = lyricsOf(songId)
                 val cover = song.song.thumbnailUrl?.let { CoverMemo().get(it) }
-                val sink = MediaStoreExportSink(context)
+                val sink = MediaStoreExportSink(context, subPath)
                 val folder = sink.folder(emptyList())
                 val base = baseName(song)
                 val written = writeAudio(sink, folder, base, audio, tagsOf(song, lyrics?.first, cover), ByteArray(256 * 1024))
-                makeLocal(mapOf(songId to written), defaultFolder = "primary:Music/$VerseMusicSubfolder")
+                val defaultFolder = if (subPath.isBlank()) "primary:Music/$VerseMusicSubfolder" else "primary:Music/$VerseMusicSubfolder/$subPath"
+                makeLocal(mapOf(songId to written), defaultFolder = defaultFolder)
                 true
             }.onFailure {
                 Log.w("DownloadExporter", "Auto-export failed for $songId", it)
@@ -313,12 +355,12 @@ class DownloadExporter @Inject constructor(
     /** one-tap per-song export from a song menu */
     fun exportSingleToMusic(songId: String, onResult: (Boolean) -> Unit = {}) {
         scope.launch {
-            val ok = autoExportDownloadedSong(songId)
+            val ok = autoExportDownloadedSong(songId, ignoreQualityFilter = true)
             withContext(Dispatchers.Main) { onResult(ok) }
         }
     }
 
-    /** moves every completed download flat into Music/Verse/Downloaded with embedded cover, tags & lyrics */
+    /** moves every completed download into Music/Verse/Downloaded (respecting folder layout) with embedded cover, tags & lyrics */
     fun startMoveToMusicFolder(covers: Boolean = true, lyrics: Boolean = true) {
         if (_step.value is ExportStep.Working) return
         _step.value = ExportStep.Working(0, 0)
@@ -328,11 +370,14 @@ class DownloadExporter @Inject constructor(
                     .filter { it.state == Download.STATE_COMPLETED }
                     .map { it.request.id }
                 val songs = if (ids.isEmpty()) emptyList() else database.getSongsByIds(ids).filter { !it.song.isLocal }
-                val sink = MediaStoreExportSink(context)
-                val folder = sink.folder(emptyList())
+                val prefs = context.dataStore.data.first()
+                val folderLayout = prefs[AutoExportFolderLayoutKey]
+                    ?.let { raw -> AutoExportFolderLayout.entries.firstOrNull { it.name == raw } }
+                    ?: AutoExportFolderLayout.FLAT
                 val coverMemo = CoverMemo()
                 val copyBuffer = ByteArray(256 * 1024)
                 val moved = HashMap<String, Uri>()
+                val defaultFolders = HashMap<String, String>()
                 var skipped = 0
 
                 songs.forEachIndexed { index, song ->
@@ -342,13 +387,17 @@ class DownloadExporter @Inject constructor(
                         skipped++
                         return@forEachIndexed
                     }
+                    val subPath = resolveAutoExportSubfolder(song, folderLayout)
+                    val sink = MediaStoreExportSink(context, subPath)
+                    val folder = sink.folder(emptyList())
                     val base = baseName(song)
                     val songLyrics = if (lyrics) lyricsOf(song.id) else null
                     val cover = if (covers) song.song.thumbnailUrl?.let { coverMemo.get(it) } else null
                     val written = writeAudio(sink, folder, base, audio, tagsOf(song, songLyrics?.first, cover), copyBuffer)
                     moved[song.id] = written
+                    defaultFolders[song.id] = if (subPath.isBlank()) "primary:Music/$VerseMusicSubfolder" else "primary:Music/$VerseMusicSubfolder/$subPath"
                 }
-                makeLocal(moved, defaultFolder = "primary:Music/$VerseMusicSubfolder")
+                makeLocalBySongFolder(moved, defaultFolders)
                 ExportStep.Done(songs = moved.size, skipped = skipped, moved = true)
             }
                 .onSuccess { _step.value = it }
@@ -356,6 +405,101 @@ class DownloadExporter @Inject constructor(
                     Log.e("DownloadExporter", "Music folder move stopped", it)
                     _step.value = ExportStep.Failed(context.getString(R.string.storage_export_failed))
                 }
+        }
+    }
+
+    private suspend fun makeLocalBySongFolder(moved: Map<String, Uri>, defaultFolders: Map<String, String>) {
+        if (moved.isEmpty()) return
+        val folders = LocalFolderPaths.resolve(context, moved.values.map { it.toString() })
+        val songs = database.getSongsByIds(moved.keys.toList())
+        database.transaction {
+            songs.forEach { song ->
+                val uri = moved[song.id]?.toString() ?: return@forEach
+                val resolvedFolder = folders[uri]?.takeIf { it.isNotBlank() } ?: defaultFolders[song.id].orEmpty()
+                update(song.song.copy(isLocal = true, localUri = uri, localFolder = resolvedFolder))
+            }
+        }
+        moved.keys.forEach { DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, it, false) }
+    }
+
+    data class LocalSyncResult(val checked: Int, val repaired: Int)
+
+    /** Checks local entries against storage; repairs non-LOCAL_ tracks whose files were deleted externally so they can stream again. */
+    suspend fun syncLocalFiles(): LocalSyncResult = withContext(Dispatchers.IO) {
+        val localSongs = database.localSongsByRowIdAsc().first()
+        val candidates = localSongs.filter { it.song.isLocal && !it.song.localUri.isNullOrBlank() }
+        val missing = candidates.filter { song ->
+            val rawUri = song.song.localUri ?: return@filter false
+            val exists = when {
+                rawUri.startsWith("content://") -> runCatching {
+                    context.contentResolver.openAssetFileDescriptor(Uri.parse(rawUri), "r")?.use { true } == true
+                }.getOrDefault(false)
+                rawUri.startsWith("file://") -> Uri.parse(rawUri).path?.let { File(it).exists() } == true
+                else -> File(rawUri).exists()
+            }
+            !exists && !song.id.startsWith("LOCAL_")
+        }
+        if (missing.isNotEmpty()) {
+            database.transaction {
+                missing.forEach { song ->
+                    update(song.song.copy(isLocal = false, localUri = null, localFolder = null))
+                }
+            }
+        }
+        LocalSyncResult(checked = candidates.size, repaired = missing.size)
+    }
+
+    /** Batch-exports completed downloaded tracks from a playlist or album into Music/Verse/Downloaded (bypassing quality filter). */
+    fun exportSongsToMusic(
+        songIds: List<String>,
+        covers: Boolean = true,
+        lyrics: Boolean = true,
+        onResult: (exported: Int, skipped: Int) -> Unit = { _, _ -> },
+    ) {
+        scope.launch {
+            val result = runCatching {
+                val targetSet = songIds.toSet()
+                val completedIds = downloadUtil.downloads.value.values
+                    .filter { it.state == Download.STATE_COMPLETED && it.request.id in targetSet }
+                    .map { it.request.id }
+                val songs = if (completedIds.isEmpty()) emptyList() else database.getSongsByIds(completedIds).filter { !it.song.isLocal }
+                if (songs.isEmpty()) return@runCatching 0 to 0
+
+                val prefs = context.dataStore.data.first()
+                val folderLayout = prefs[AutoExportFolderLayoutKey]
+                    ?.let { raw -> AutoExportFolderLayout.entries.firstOrNull { it.name == raw } }
+                    ?: AutoExportFolderLayout.FLAT
+                val coverMemo = CoverMemo()
+                val copyBuffer = ByteArray(256 * 1024)
+                val moved = HashMap<String, Uri>()
+                val defaultFolders = HashMap<String, String>()
+                var skipped = 0
+
+                songs.forEach { song ->
+                    val audio = audioOf(song.id)
+                    if (audio == null) {
+                        skipped++
+                        return@forEach
+                    }
+                    val subPath = resolveAutoExportSubfolder(song, folderLayout)
+                    val sink = MediaStoreExportSink(context, subPath)
+                    val folder = sink.folder(emptyList())
+                    val base = baseName(song)
+                    val songLyrics = if (lyrics) lyricsOf(song.id) else null
+                    val cover = if (covers) song.song.thumbnailUrl?.let { coverMemo.get(it) } else null
+                    val written = writeAudio(sink, folder, base, audio, tagsOf(song, songLyrics?.first, cover), copyBuffer)
+                    moved[song.id] = written
+                    defaultFolders[song.id] = if (subPath.isBlank()) "primary:Music/$VerseMusicSubfolder" else "primary:Music/$VerseMusicSubfolder/$subPath"
+                }
+                makeLocalBySongFolder(moved, defaultFolders)
+                moved.size to skipped
+            }.onFailure {
+                Log.e("DownloadExporter", "Collection export failed", it)
+            }.getOrDefault(0 to songIds.size)
+
+            withContext(Dispatchers.Main) {
+                onResult(result.first, result.second)
+            }
         }
     }
 

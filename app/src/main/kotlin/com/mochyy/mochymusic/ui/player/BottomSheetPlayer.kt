@@ -257,15 +257,6 @@ private fun PlayerSheet(
     val showQueueState = remember { derivedStateOf { transition.page == PlayerPage.QUEUE } }
     // a wide window on its side: the flagships lay the cover beside the controls (FlagshipLandscape)
     val landscapeWindow = com.mochyy.mochymusic.ui.utils.isLandscapeWindow()
-    likeBurst.slotProvider = {
-        when {
-            // the landscape player has one like button, beside the cover, whatever page is open
-            landscapeWindow -> LikeSlot.PLAYER
-            showQueueState.value -> LikeSlot.QUEUE
-            showLyricsState.value -> LikeSlot.LYRICS
-            else -> LikeSlot.PLAYER
-        }
-    }
     val (infiniteQueue) = rememberPreference(InfiniteQueueKey, defaultValue = true)
     val (showPlayerBottomCard) = rememberPreference(ShowPlayerBottomCardKey, defaultValue = true)
 
@@ -519,6 +510,20 @@ private fun PlayerSheet(
     var styleQueueCovered by remember { mutableStateOf(false) }
     val stylePages = remember { com.mochyy.mochymusic.ui.player.styles.PlayerPages() }
     val styleCoveredNow = remember { { styleCovered || styleQueueCovered } }
+    val bitChordSwipeUpAction by rememberEnumPreference(
+        com.mochyy.mochymusic.constants.BitChordSwipeUpActionKey,
+        com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS,
+    )
+    val currentBitChordSwipeUp by androidx.compose.runtime.rememberUpdatedState(bitChordSwipeUpAction)
+    val bitChordSwipeUpProgress = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    likeBurst.slotProvider = {
+        when {
+            landscapeWindow -> LikeSlot.PLAYER
+            showQueueState.value || styleQueueOpen -> LikeSlot.QUEUE
+            showLyricsState.value || styleLyricsOpen -> LikeSlot.LYRICS
+            else -> LikeSlot.PLAYER
+        }
+    }
     // the rotate button on the styles' menus, each style remembering its own; never on a tv, which doesn't turn
     val styleCanTurn = playerStyle.turnable && !onTv
     val (styleTurnedSaved, setStyleTurned) = rememberPreference(
@@ -548,6 +553,12 @@ private fun PlayerSheet(
                     holdToStudio()
                 }
             },
+            onDoubleTapLike = { position ->
+                if (!studioEngaged) {
+                    likeBurst.likeFromDoubleTap(position, trackInfoState.value.liked, playerConnection::toggleLike)
+                }
+            },
+            likeBurst = likeBurst,
             onLyrics = { styleQueueOpen = false; styleLyricsOpen = true },
             onExitVideoMode = { exitVideoMode.value() },
             onOpenArtist = { artistId ->
@@ -1114,19 +1125,58 @@ private fun PlayerSheet(
                         .pointerInput(styleOpen, playerStyle) {
                             if (!styleOpen || playerStyle == PlayerStyle.VIDEO || playerStyle.isBedside) return@pointerInput
                             val closePx = 8.dp.toPx()
+                            val swipeUpTriggerPx = 44.dp.toPx()
                             var pulled = 0f
                             var closing = false
+                            var swipeUpFired = false
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     pulled = 0f
                                     closing = false
+                                    swipeUpFired = false
+                                    bitChordSwipeUpProgress.floatValue = 0f
+                                },
+                                onDragEnd = {
+                                    val action = currentBitChordSwipeUp
+                                    if (!closing && !swipeUpFired &&
+                                        playerStyle == PlayerStyle.BITCHORD &&
+                                        !styleLyricsOpen && !styleQueueOpen &&
+                                        action != com.mochyy.mochymusic.constants.BitChordSwipeUpAction.OFF &&
+                                        pulled < -swipeUpTriggerPx
+                                    ) {
+                                        swipeUpFired = true
+                                        when (action) {
+                                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS -> {
+                                                styleQueueOpen = false; styleLyricsOpen = true
+                                            }
+                                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.QUEUE -> {
+                                                styleLyricsOpen = false; styleQueueOpen = true
+                                            }
+                                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.STREAM_INFO -> {
+                                                showStreamInfo = true
+                                            }
+                                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.OFF -> Unit
+                                        }
+                                    }
+                                    bitChordSwipeUpProgress.floatValue = 0f
+                                },
+                                onDragCancel = {
+                                    bitChordSwipeUpProgress.floatValue = 0f
                                 },
                                 onVerticalDrag = { _, amount ->
                                     // a swipe down anywhere on a style closes the player like the flagship, summed because a fast screen splits a steady swipe into moves too small to pass the bar
                                     pulled += amount
                                     if (!closing && (amount > 6f || pulled > closePx)) {
                                         closing = true
+                                        bitChordSwipeUpProgress.floatValue = 0f
                                         state.collapseSoft()
+                                    } else if (!closing &&
+                                        playerStyle == PlayerStyle.BITCHORD &&
+                                        !styleLyricsOpen && !styleQueueOpen &&
+                                        currentBitChordSwipeUp != com.mochyy.mochymusic.constants.BitChordSwipeUpAction.OFF &&
+                                        pulled < 0f
+                                    ) {
+                                        bitChordSwipeUpProgress.floatValue = (-pulled / swipeUpTriggerPx).coerceIn(0f, 1.35f)
                                     }
                                 },
                             )
@@ -1143,6 +1193,7 @@ private fun PlayerSheet(
                         com.mochyy.mochymusic.ui.player.styles.LocalStyleCovered provides styleCoveredNow,
                         com.mochyy.mochymusic.ui.player.styles.LocalModuleEditor provides moduleEditor,
                         com.mochyy.mochymusic.ui.player.styles.LocalPlayerMorph provides miniMorph,
+                        com.mochyy.mochymusic.ui.player.styles.LocalBitChordSwipeUpProgress provides remember { { bitChordSwipeUpProgress.floatValue } },
                         com.mochyy.mochymusic.ui.player.styles.LocalPlayerPages provides stylePages.takeIf {
                             playerStyle == PlayerStyle.BITCHORD ||
                                 com.mochyy.mochymusic.modules.skin.ActiveSkin.style?.player?.coverToPages == true
@@ -1166,8 +1217,8 @@ private fun PlayerSheet(
                         showExpandMenu = false
                     }
                 }
-                LaunchedEffect(styleLyricsOpen) {
-                    if (!styleLyricsOpen) showExpandMenu = false
+                LaunchedEffect(styleLyricsOpen, styleQueueOpen) {
+                    if (!styleLyricsOpen && !styleQueueOpen) showExpandMenu = false
                 }
                 androidx.compose.runtime.DisposableEffect(state, styleLyricsOpen, styleQueueOpen, showExpandMenu) {
                     state.backInterceptor = {
@@ -1180,6 +1231,15 @@ private fun PlayerSheet(
                     }
                     onDispose { state.backInterceptor = null }
                 }
+                val bitChordOverlayControls = com.mochyy.mochymusic.ui.player.styles.StyleLyricsOverlayControls(
+                    isExpandMenuOpen = { showExpandMenu },
+                    onToggleExpandMenu = { showExpandMenu = !showExpandMenu },
+                    onChevronPositioned = { if (state.isExpanded) rectSlots.lyricsChevron = it },
+                    menuLayout = menuLayout,
+                    isMenuActionActive = ::menuActionActive,
+                    onMenuAction = onMenuAction,
+                    likeBurst = likeBurst,
+                )
                 // a module player can bring its own lyrics and queue pages; every other style gets mochy's
                 com.mochyy.mochymusic.ui.player.styles.StyleOrModuleLyricsPage(
                     open = styleLyricsOpen && styleOpen,
@@ -1190,15 +1250,7 @@ private fun PlayerSheet(
                     onCoveredChange = { styleCovered = it },
                     onSwitchSource = { showLyricsSource = true },
                     pages = stylePages,
-                    lyricsControls = com.mochyy.mochymusic.ui.player.styles.StyleLyricsOverlayControls(
-                        isExpandMenuOpen = { showExpandMenu },
-                        onToggleExpandMenu = { showExpandMenu = !showExpandMenu },
-                        onChevronPositioned = { if (state.isExpanded) rectSlots.lyricsChevron = it },
-                        menuLayout = menuLayout,
-                        isMenuActionActive = ::menuActionActive,
-                        onMenuAction = onMenuAction,
-                        likeBurst = likeBurst,
-                    ),
+                    lyricsControls = bitChordOverlayControls,
                 )
                 com.mochyy.mochymusic.ui.player.styles.StyleOrModuleQueuePage(
                     open = styleQueueOpen && styleOpen,
@@ -1207,6 +1259,7 @@ private fun PlayerSheet(
                     actions = styleActions,
                     onCoveredChange = { styleQueueCovered = it },
                     pages = stylePages,
+                    lyricsControls = bitChordOverlayControls,
                 )
                 com.mochyy.mochymusic.ui.player.styles.ModuleSheetHost(styleActions, playerOpen = styleInteractive)
                 // the ipod, the full video mode and the bedside each have their own close, a bar over them would just be in the way; a module player can take it away too

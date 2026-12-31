@@ -84,6 +84,7 @@ internal fun StyleOrModuleQueuePage(
     actions: StyleActions,
     onCoveredChange: (Boolean) -> Unit,
     pages: PlayerPages,
+    lyricsControls: StyleLyricsOverlayControls? = null,
 ) {
     val module = ActiveSkin.style?.takeIf { playerStyle == PlayerStyle.MODULE }?.facingWindow()
     val page = module?.player?.queuePage
@@ -93,6 +94,14 @@ internal fun StyleOrModuleQueuePage(
         } else {
             ModulePlayerPage(open, onClose, page, QueuePageName, module, actions, onCoveredChange)
         }
+    } else if (playerStyle == PlayerStyle.BITCHORD && lyricsControls != null) {
+        BitChordQueuePage(
+            open = open,
+            onClose = onClose,
+            pages = pages,
+            overlayControls = lyricsControls,
+            onCoveredChange = onCoveredChange,
+        )
     } else {
         StyleQueuePage(open = open, onClose = onClose, onCoveredChange = onCoveredChange)
     }

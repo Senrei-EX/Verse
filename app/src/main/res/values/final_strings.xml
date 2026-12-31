@@ -287,4 +287,58 @@
     <string name="verse_dl_saved_folder">Saved to Music/Verse/Downloaded</string>
     <string name="verse_dl_saved_cache">Saved for offline playback</string>
     <string name="verse_dl_empty">No active downloads in this session</string>
+
+    <!-- Verse v1.0.6 BitChord gestures, smart auto-export & Saved badge -->
+    <string name="ps_bitchord_swipe_up_caption">Swipe up on player</string>
+    <string name="ps_bitchord_swipe_up_lyrics">Open lyrics</string>
+    <string name="ps_bitchord_swipe_up_lyrics_desc">Morph cover straight into fullscreen lyrics</string>
+    <string name="ps_bitchord_swipe_up_queue">Open queue</string>
+    <string name="ps_bitchord_swipe_up_queue_desc">Morph cover straight into up next queue</string>
+    <string name="ps_bitchord_swipe_up_stream">Stream info</string>
+    <string name="ps_bitchord_swipe_up_stream_desc">Show active provider and audio format</string>
+    <string name="ps_bitchord_swipe_up_off">Off</string>
+    <string name="ps_bitchord_swipe_up_off_desc">Disable swipe up shortcut on player</string>
+    <string name="ps_bitchord_dtap_caption">Double-tap cover</string>
+    <string name="ps_bitchord_dtap_like">Like song</string>
+    <string name="ps_bitchord_dtap_like_desc">Trigger heart burst and save to favourites</string>
+    <string name="ps_bitchord_dtap_play">Play / Pause</string>
+    <string name="ps_bitchord_dtap_play_desc">Toggle playback on double tap</string>
+    <string name="ps_bitchord_dtap_off">Off</string>
+    <string name="ps_bitchord_dtap_off_desc">Do nothing on cover double tap</string>
+    <string name="verse_swipe_hint_lyrics">Lyrics</string>
+    <string name="verse_swipe_hint_queue">Queue</string>
+    <string name="verse_swipe_hint_stream">Stream info</string>
+    <string name="storage_auto_export_filter_label">Quality filter</string>
+    <string name="storage_auto_export_filter_all">All downloads</string>
+    <string name="storage_auto_export_filter_lossless">Lossless (FLAC) only</string>
+    <string name="storage_auto_export_layout_label">Folder structure</string>
+    <string name="storage_auto_export_layout_flat">Flat</string>
+    <string name="storage_auto_export_layout_artist">By artist</string>
+    <string name="storage_auto_export_layout_playlist">By playlist</string>
+    <string name="verse_badge_saved_local">Saved ✓</string>
+
+    <!-- Verse v1.0.6 extra features: Sleep timer pill, Provider Health, Backup/Restore, Scan & Batch export -->
+    <string name="verse_sleep_end_of_track">End of track</string>
+    <string name="verse_hub_provider_health">PROVIDER HEALTH</string>
+    <string name="verse_hub_provider_reset">Reset</string>
+    <string name="verse_hub_provider_paused">Paused</string>
+    <string name="verse_hub_provider_active">Active</string>
+    <string name="verse_hub_provider_no_activity">No stream attempts in this session yet</string>
+    <string name="verse_hub_tools">VERSE TOOLS</string>
+    <string name="verse_hub_scan_local">Scan Music/Verse</string>
+    <string name="verse_hub_scan_local_desc">Repair entries whose local files were deleted</string>
+    <string name="verse_hub_scan_done_clean">Checked %1$d local files — all intact</string>
+    <string name="verse_hub_scan_done_repaired">Checked %1$d files — repaired %2$d missing entries</string>
+    <string name="verse_hub_backup_settings">Backup Verse settings</string>
+    <string name="verse_hub_backup_settings_desc">Export BitChord, gestures, providers &amp; export config to JSON</string>
+    <string name="verse_hub_restore_settings">Restore Verse settings</string>
+    <string name="verse_hub_restore_settings_desc">Import a saved Verse JSON backup</string>
+    <string name="verse_hub_backup_ok">Saved %1$d Verse settings to backup</string>
+    <string name="verse_hub_backup_fail">Could not save settings backup</string>
+    <string name="verse_hub_restore_ok">Restored %1$d Verse settings</string>
+    <string name="verse_hub_restore_fail">Invalid or unreadable backup file</string>
+    <string name="verse_export_collection">Export to Music/Verse</string>
+    <string name="verse_export_collection_desc">Save downloaded tracks as playable files</string>
+    <string name="verse_export_collection_done">Exported %1$d tracks to Music/Verse</string>
+    <string name="verse_export_collection_none">No downloaded tracks ready to export yet</string>
 </resources>

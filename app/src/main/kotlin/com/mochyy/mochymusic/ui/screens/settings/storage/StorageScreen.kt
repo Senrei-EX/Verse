@@ -43,6 +43,10 @@ import androidx.navigation.NavController
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.AutoExportDownloadsDefault
 import com.mochyy.mochymusic.constants.AutoExportDownloadsKey
+import com.mochyy.mochymusic.constants.AutoExportFolderLayout
+import com.mochyy.mochymusic.constants.AutoExportFolderLayoutKey
+import com.mochyy.mochymusic.constants.AutoExportQualityFilter
+import com.mochyy.mochymusic.constants.AutoExportQualityFilterKey
 import com.mochyy.mochymusic.constants.MaxSongCacheSizeKey
 import com.mochyy.mochymusic.playback.ExportStep
 import com.mochyy.mochymusic.playback.MoveStep
@@ -54,6 +58,7 @@ import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.ui.screens.library.showConfirm
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
+import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.viewmodels.DriveUsage
 import com.mochyy.mochymusic.viewmodels.StorageUsage
@@ -70,6 +75,8 @@ fun StorageScreen(navController: NavController, viewModel: StorageViewModel = hi
     val downloads by viewModel.downloads.collectAsState()
     val (cacheLimit, setCacheLimit) = rememberPreference(MaxSongCacheSizeKey, 1024)
     val (autoExport, setAutoExport) = rememberPreference(AutoExportDownloadsKey, AutoExportDownloadsDefault)
+    var qualityFilter by rememberEnumPreference(AutoExportQualityFilterKey, AutoExportQualityFilter.ALL)
+    var folderLayout by rememberEnumPreference(AutoExportFolderLayoutKey, AutoExportFolderLayout.FLAT)
     // the player picked its limit when the app started; a new one only applies from the next start
     val startingLimit = remember { cacheLimit }
 
@@ -105,7 +112,14 @@ fun StorageScreen(navController: NavController, viewModel: StorageViewModel = hi
         Spacer(Modifier.height(26.dp))
         SectionText(stringResource(R.string.storage_or))
         Spacer(Modifier.height(14.dp))
-        AutoExportCard(enabled = autoExport, onToggle = setAutoExport)
+        AutoExportCard(
+            enabled = autoExport,
+            onToggle = setAutoExport,
+            qualityFilter = qualityFilter,
+            onQualityFilterChange = { qualityFilter = it },
+            folderLayout = folderLayout,
+            onFolderLayoutChange = { folderLayout = it },
+        )
         Spacer(Modifier.height(10.dp))
         PlaceButtons(viewModel, downloadCount = downloads?.size ?: 0)
 
@@ -350,7 +364,14 @@ private fun ClearButtons(viewModel: StorageViewModel, downloadCount: Int, usage:
 }
 
 @Composable
-private fun AutoExportCard(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+private fun AutoExportCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    qualityFilter: AutoExportQualityFilter,
+    onQualityFilterChange: (AutoExportQualityFilter) -> Unit,
+    folderLayout: AutoExportFolderLayout,
+    onFolderLayoutChange: (AutoExportFolderLayout) -> Unit,
+) {
     StorageCardColumn(
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
@@ -368,6 +389,83 @@ private fun AutoExportCard(enabled: Boolean, onToggle: (Boolean) -> Unit) {
             Spacer(Modifier.width(12.dp))
             AppSwitch(checked = enabled, onCheckedChange = onToggle)
         }
+        AnimatedVisibility(
+            visible = enabled,
+            enter = expandVertically(tween(240)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(140)),
+        ) {
+            Column(modifier = Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.storage_auto_export_filter_label), style = storageText(12f, FontWeight.SemiBold, StorageMuted, 0f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AutoExportChip(
+                            label = stringResource(R.string.storage_auto_export_filter_all),
+                            selected = qualityFilter == AutoExportQualityFilter.ALL,
+                            onClick = { onQualityFilterChange(AutoExportQualityFilter.ALL) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AutoExportChip(
+                            label = stringResource(R.string.storage_auto_export_filter_lossless),
+                            selected = qualityFilter == AutoExportQualityFilter.LOSSLESS_ONLY,
+                            onClick = { onQualityFilterChange(AutoExportQualityFilter.LOSSLESS_ONLY) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.storage_auto_export_layout_label), style = storageText(12f, FontWeight.SemiBold, StorageMuted, 0f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AutoExportChip(
+                            label = stringResource(R.string.storage_auto_export_layout_flat),
+                            selected = folderLayout == AutoExportFolderLayout.FLAT,
+                            onClick = { onFolderLayoutChange(AutoExportFolderLayout.FLAT) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AutoExportChip(
+                            label = stringResource(R.string.storage_auto_export_layout_artist),
+                            selected = folderLayout == AutoExportFolderLayout.BY_ARTIST,
+                            onClick = { onFolderLayoutChange(AutoExportFolderLayout.BY_ARTIST) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AutoExportChip(
+                            label = stringResource(R.string.storage_auto_export_layout_playlist),
+                            selected = folderLayout == AutoExportFolderLayout.BY_PLAYLIST,
+                            onClick = { onFolderLayoutChange(AutoExportFolderLayout.BY_PLAYLIST) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                val pathHint = when (folderLayout) {
+                    AutoExportFolderLayout.FLAT -> "Music/Verse/Downloaded"
+                    AutoExportFolderLayout.BY_ARTIST -> "Music/Verse/Downloaded/<Artist>"
+                    AutoExportFolderLayout.BY_PLAYLIST -> "Music/Verse/Downloaded/<Playlist>"
+                }
+                Text(pathHint, style = storageText(11f, FontWeight.Medium, StorageMuted, 0f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoExportChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            maxLines = 1,
+            style = storageText(12f, FontWeight.SemiBold, if (selected) Color.Black else Color.White, 0f),
+        )
     }
 }
 

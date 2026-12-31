@@ -114,10 +114,13 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -143,6 +146,8 @@ import com.mochyy.mochymusic.constants.BitChordBackdropMode
 import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
 import com.mochyy.mochymusic.constants.BitChordCoverMode
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
+import com.mochyy.mochymusic.constants.BitChordDoubleTapAction
+import com.mochyy.mochymusic.constants.BitChordDoubleTapActionKey
 import com.mochyy.mochymusic.constants.BitChordLikeIcon
 import com.mochyy.mochymusic.constants.BitChordLikeIconKey
 import com.mochyy.mochymusic.constants.BitChordLyricLines
@@ -151,11 +156,20 @@ import com.mochyy.mochymusic.constants.BitChordShowOutputNameKey
 import com.mochyy.mochymusic.constants.BitChordShowQualityBadgeKey
 import com.mochyy.mochymusic.constants.BitChordShowTotalDurationKey
 import com.mochyy.mochymusic.constants.BitChordShowVolumeBarKey
+import com.mochyy.mochymusic.constants.BitChordSwipeUpAction
+import com.mochyy.mochymusic.constants.BitChordSwipeUpActionKey
 import com.mochyy.mochymusic.constants.BitChordVibrantChromeKey
 import com.mochyy.mochymusic.modules.skin.SheetKind
+import com.mochyy.mochymusic.ui.component.tapOrHold
 import com.mochyy.mochymusic.ui.player.CarouselPictures
+import com.mochyy.mochymusic.ui.player.HoldFastFactor
+import com.mochyy.mochymusic.ui.player.HoldSlowFactor
+import com.mochyy.mochymusic.ui.player.HoldSpeed
+import com.mochyy.mochymusic.ui.player.LikeBurstState
+import com.mochyy.mochymusic.ui.player.LikeSlot
 import com.mochyy.mochymusic.ui.player.SongCarousel
 import com.mochyy.mochymusic.ui.player.larpBadgeText
+import com.mochyy.mochymusic.ui.player.likeButtonTarget
 import com.mochyy.mochymusic.ui.player.rememberLarpMode
 import com.mochyy.mochymusic.ui.player.streamBadgeText
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
@@ -783,9 +797,9 @@ private fun rememberSystemVolume(preview: Boolean): Pair<Float, (Float) -> Unit>
 }
 
 @Composable
-private fun rememberOutputRoute(preview: Boolean): OutputRouteInfo {
+private fun rememberOutputRoute(preview: Boolean, refreshKey: Any?): OutputRouteInfo {
     val context = LocalContext.current
-    return remember(context, preview) {
+    return remember(context, preview, refreshKey) {
         if (preview) return@remember OutputRouteInfo("Phone Speaker", null)
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return@remember OutputRouteInfo("Phone Speaker", null)
@@ -814,7 +828,7 @@ private fun rememberOutputRoute(preview: Boolean): OutputRouteInfo {
                 OutputRouteInfo(label, icon)
             }
             usb != null -> OutputRouteInfo(
-                usb.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB Audio",
+                usb.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB DAC",
                 R.drawable.ic_bitchord_output_buds,
             )
             wired != null -> OutputRouteInfo("Wired Headphones", R.drawable.ic_bitchord_output_buds)
@@ -870,6 +884,13 @@ internal fun BitChordPlayerStyle(
     val showQualityBadge by rememberPreference(BitChordShowQualityBadgeKey, defaultValue = true)
     val showOutputName by rememberPreference(BitChordShowOutputNameKey, defaultValue = true)
     val showTotalDuration by rememberPreference(BitChordShowTotalDurationKey, defaultValue = false)
+    val swipeUpAction by rememberEnumPreference(BitChordSwipeUpActionKey, BitChordSwipeUpAction.LYRICS)
+    val doubleTapAction by rememberEnumPreference(BitChordDoubleTapActionKey, BitChordDoubleTapAction.LIKE)
+    val holdSpeed = remember(connection) { connection?.let { HoldSpeed { it.player } } }
+    DisposableEffect(holdSpeed) { onDispose { holdSpeed?.end() } }
+    var holdSpeedLabel by remember { mutableStateOf<String?>(null) }
+    var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
+    val swipeUpProgress = LocalBitChordSwipeUpProgress.current
 
     val mesh = if (backdropMode == BitChordBackdropMode.ARTWORK_MESH) {
         rememberArtworkMesh(track.artwork, preview = preview)
@@ -890,7 +911,45 @@ internal fun BitChordPlayerStyle(
     val titleText = track.title.ifBlank { if (preview) "Now Playing" else "" }
     val artistText = track.artist.ifBlank { if (preview) "Artist" else "" }
     val (volume, setVolume) = rememberSystemVolume(preview = preview)
-    val outputRoute = rememberOutputRoute(preview = preview)
+    val outputRoute = rememberOutputRoute(preview = preview, refreshKey = mediaId)
+    val smartOutputCaption = remember(outputRoute.name, facts?.sampleRate) {
+        val sr = facts?.sampleRate?.takeIf { it > 0 }
+        if (sr != null) {
+            val rateStr = if (sr % 1000 == 0) "${sr / 1000} kHz"
+            else String.format(java.util.Locale.US, "%.1f kHz", sr / 1000f)
+            "${outputRoute.name} \u2022 $rateStr"
+        } else {
+            outputRoute.name
+        }
+    }
+    val sleepTimer = connection?.service?.sleepTimer
+    var sleepTimerLabel by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(
+        sleepTimer,
+        sleepTimer?.isActive,
+        sleepTimer?.isRunning,
+        sleepTimer?.triggerTime,
+        sleepTimer?.isPaused,
+        sleepTimer?.pauseWhenSongEnd,
+        preview,
+    ) {
+        if (preview || sleepTimer == null || !sleepTimer.isActive) {
+            sleepTimerLabel = null
+            return@LaunchedEffect
+        }
+        when {
+            sleepTimer.pauseWhenSongEnd -> sleepTimerLabel = context.getString(R.string.verse_sleep_end_of_track)
+            sleepTimer.isPaused -> sleepTimerLabel = makeTimeString(sleepTimer.remainingMillisWhenPaused)
+            else -> {
+                while (sleepTimer.isRunning) {
+                    val left = (sleepTimer.triggerTime - System.currentTimeMillis()).coerceAtLeast(0L)
+                    sleepTimerLabel = makeTimeString(left)
+                    delay(1_000L)
+                }
+                sleepTimerLabel = null
+            }
+        }
+    }
     val chrome = !preview && vibrantChromePref && backdropMode != BitChordBackdropMode.PURE_BLACK
 
     val lyricsPosition = position.withLyricsOffset()
@@ -939,10 +998,22 @@ internal fun BitChordPlayerStyle(
 
     StyleFrame(
         preview = preview,
-        modifier = modifier,
+        modifier = modifier.then(
+            if (!preview) Modifier.onGloballyPositioned { rootTopLeft = it.positionInRoot() } else Modifier
+        ),
         tones = tones,
         background = { Box(Modifier.fillMaxSize().background(fallbackColor)) },
         onLongPress = if (!preview) ({ (actions.onHoldToStudio ?: actions.onEditPlayer).invoke() }) else null,
+        onDoubleTap = if (!preview) ({ localOffset ->
+            when (doubleTapAction) {
+                BitChordDoubleTapAction.LIKE -> {
+                    val rootPos = rootTopLeft + localOffset
+                    actions.onDoubleTapLike?.invoke(rootPos) ?: connection?.toggleLike()
+                }
+                BitChordDoubleTapAction.PLAY_PAUSE -> connection?.togglePlayPause()
+                BitChordDoubleTapAction.OFF -> Unit
+            }
+        }) else null,
     ) { landscape, _, _ ->
         val insets = styleInsets(landscape)
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1054,7 +1125,9 @@ internal fun BitChordPlayerStyle(
                                 likeIconStyle = likeIconStyle,
                                 preview = preview,
                                 chrome = chrome,
+                                likeBurst = actions.likeBurst,
                                 onToggleLike = { connection?.toggleLike() },
+                                onTitleLongClick = { actions.onOpenSheet?.invoke(SheetKind.SongDetails) },
                                 onMoreClick = { actions.onOtherMenu() },
                                 onMoreLongClick = { actions.onEditPlayer() },
                             )
@@ -1097,9 +1170,13 @@ internal fun BitChordPlayerStyle(
                                     isPlaying = isPlaying,
                                     preview = preview,
                                     compact = true,
+                                    holdSpeedLabel = holdSpeedLabel,
                                     onPrevious = { connection?.seekToPrevious() },
                                     onTogglePlay = { connection?.togglePlayPause() },
                                     onNext = { connection?.seekToNext() },
+                                    onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
+                                    onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
+                                    onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 BitChordVolumeRow(
@@ -1115,9 +1192,13 @@ internal fun BitChordPlayerStyle(
                                     isPlaying = isPlaying,
                                     preview = preview,
                                     compact = true,
+                                    holdSpeedLabel = holdSpeedLabel,
                                     onPrevious = { connection?.seekToPrevious() },
                                     onTogglePlay = { connection?.togglePlayPause() },
                                     onNext = { connection?.seekToNext() },
+                                    onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
+                                    onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
+                                    onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
                                 )
                                 Spacer(Modifier.height(24.dp))
                             }
@@ -1134,13 +1215,26 @@ internal fun BitChordPlayerStyle(
                             if (showOutputName) {
                                 Spacer(Modifier.height(2.dp))
                                 BitChordOutputCaption(
-                                    text = outputRoute.name,
+                                    text = smartOutputCaption,
                                     chrome = chrome,
                                     onClick = { actions.onOpenSheet?.invoke(SheetKind.Output) },
                                 )
                             }
                         }
                     }
+                }
+                if (!compact && sleepTimerLabel != null) {
+                    BitChordSleepTimerPill(
+                        label = sleepTimerLabel.orEmpty(),
+                        onClick = { actions.onOpenSheet?.invoke(SheetKind.SleepTimer) },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = insets.top + 14.dp, end = insets.end + 18.dp)
+                            .graphicsLayer {
+                                val f = morphPages?.flown() ?: 0f
+                                alpha = (1f - f * 2f).coerceIn(0f, 1f)
+                            },
+                    )
                 }
             } else {
                 // Portrait: BitChord's authentic full-bleed dissolving cover OR floating rounded card
@@ -1270,7 +1364,9 @@ internal fun BitChordPlayerStyle(
                         preview = preview,
                         chrome = chrome,
                         compact = compact,
+                        likeBurst = actions.likeBurst,
                         onToggleLike = { connection?.toggleLike() },
+                        onTitleLongClick = { actions.onOpenSheet?.invoke(SheetKind.SongDetails) },
                         onMoreClick = { actions.onOtherMenu() },
                         onMoreLongClick = { actions.onEditPlayer() },
                     )
@@ -1319,9 +1415,13 @@ internal fun BitChordPlayerStyle(
                             isPlaying = isPlaying,
                             preview = preview,
                             compact = false,
+                            holdSpeedLabel = holdSpeedLabel,
                             onPrevious = { connection?.seekToPrevious() },
                             onTogglePlay = { connection?.togglePlayPause() },
                             onNext = { connection?.seekToNext() },
+                            onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
+                            onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
+                            onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
                         )
                         Spacer(Modifier.height(12.dp))
                         BitChordVolumeRow(
@@ -1337,9 +1437,13 @@ internal fun BitChordPlayerStyle(
                             isPlaying = isPlaying,
                             preview = preview,
                             compact = false,
+                            holdSpeedLabel = holdSpeedLabel,
                             onPrevious = { connection?.seekToPrevious() },
                             onTogglePlay = { connection?.togglePlayPause() },
                             onNext = { connection?.seekToNext() },
+                            onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
+                            onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
+                            onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
                         )
                         Spacer(Modifier.height(28.dp))
                     } else {
@@ -1370,14 +1474,112 @@ internal fun BitChordPlayerStyle(
                     if (!compact && showOutputName) {
                         Spacer(Modifier.height(2.dp))
                         BitChordOutputCaption(
-                            text = outputRoute.name,
+                            text = smartOutputCaption,
                             chrome = chrome,
                             onClick = { actions.onOpenSheet?.invoke(SheetKind.Output) },
                         )
                     }
                 }
+
+                if (!compact && sleepTimerLabel != null) {
+                    BitChordSleepTimerPill(
+                        label = sleepTimerLabel.orEmpty(),
+                        onClick = { actions.onOpenSheet?.invoke(SheetKind.SleepTimer) },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = insets.top + 14.dp, end = 18.dp)
+                            .graphicsLayer {
+                                val f = morphPages?.flown() ?: 0f
+                                alpha = (1f - f * 2f).coerceIn(0f, 1f)
+                            },
+                    )
+                }
+
+                // Subtle smart swipe-up hint pill at the very bottom (portrait only)
+                if (!compact && !preview && swipeUpAction != BitChordSwipeUpAction.OFF) {
+                    val hintRes = when (swipeUpAction) {
+                        BitChordSwipeUpAction.LYRICS -> R.string.verse_swipe_hint_lyrics
+                        BitChordSwipeUpAction.QUEUE -> R.string.verse_swipe_hint_queue
+                        BitChordSwipeUpAction.STREAM_INFO -> R.string.verse_swipe_hint_stream
+                        BitChordSwipeUpAction.OFF -> R.string.verse_swipe_hint_lyrics
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = (insets.bottom - 2.dp).coerceAtLeast(4.dp))
+                            .graphicsLayer {
+                                val flown = morphPages?.flown() ?: 0f
+                                val p = swipeUpProgress().coerceIn(0f, 1.35f)
+                                translationY = -p.coerceAtMost(1.2f) * 34.dp.toPx()
+                                alpha = (1f - flown * 2f).coerceIn(0f, 1f)
+                            },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    alpha = ((swipeUpProgress() - 0.08f) / 0.55f).coerceIn(0f, 1f)
+                                }
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(hintRes),
+                                color = Color.White.copy(alpha = 0.90f),
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.expand_less),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer {
+                                    alpha = (0.32f + swipeUpProgress() * 0.65f).coerceIn(0f, 0.95f)
+                                },
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun BitChordSleepTimerPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.48f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.timer),
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(13.dp),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            color = Color.White,
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.5.sp,
+            maxLines = 1,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
     }
 }
 
@@ -1532,7 +1734,9 @@ private fun BitChordSongInfoRow(
     preview: Boolean,
     chrome: Boolean,
     compact: Boolean = false,
+    likeBurst: LikeBurstState? = null,
     onToggleLike: () -> Unit,
+    onTitleLongClick: () -> Unit = {},
     onMoreClick: () -> Unit,
     onMoreLongClick: () -> Unit,
 ) {
@@ -1546,7 +1750,18 @@ private fun BitChordSongInfoRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .additiveChrome(chrome),
+                .additiveChrome(chrome)
+                .then(
+                    if (!preview) Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onTitleLongClick()
+                        },
+                    ) else Modifier
+                ),
         ) {
             Text(
                 text = title,
@@ -1578,6 +1793,9 @@ private fun BitChordSongInfoRow(
             Box(
                 modifier = Modifier
                     .size(hitSize)
+                    .then(
+                        if (!preview) Modifier.likeButtonTarget(likeBurst, LikeSlot.PLAYER) else Modifier
+                    )
                     .clip(CircleShape)
                     .then(
                         if (!preview) Modifier.clickable(
@@ -1994,9 +2212,13 @@ private fun BitChordTransportRow(
     isPlaying: Boolean,
     preview: Boolean,
     compact: Boolean = false,
+    holdSpeedLabel: String? = null,
     onPrevious: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onPreviousHoldStart: (() -> Unit)? = null,
+    onNextHoldStart: (() -> Unit)? = null,
+    onHoldEnd: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val playSize = if (compact) 46.dp else 74.dp
@@ -2005,89 +2227,118 @@ private fun BitChordTransportRow(
     val skipTouch = if (compact) 36.dp else PLAYER_SKIP_ICON_SIZE
     val circleDiameter = if (compact) 34.dp else PLAYER_PRESS_CIRCLE_DIAMETER
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceAround,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BitChordTransportButton(
-            iconRes = R.drawable.ic_bitchord_previous,
-            iconSize = skipSize,
-            touchSize = skipTouch,
-            circleDiameter = circleDiameter,
-            heightScale = PLAYER_SKIP_HEIGHT_SCALE,
-            interactive = !preview,
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onPrevious()
-            },
-        )
-        val interaction = remember { MutableInteractionSource() }
-        val pressed by interaction.collectIsPressedAsState()
-        val scale by animateFloatAsState(
-            targetValue = if (pressed) 0.86f else 1f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 420f),
-            label = "bcPlayScale",
-        )
-        val circleAlpha by animateFloatAsState(
-            targetValue = if (pressed) 0.14f else 0f,
-            animationSpec = tween(if (pressed) 80 else 220),
-            label = "bcPlayCircle",
-        )
-        Box(
-            modifier = Modifier
-                .size(playTouch)
-                .then(
-                    if (!preview) Modifier.clickable(
-                        interactionSource = interaction,
-                        indication = null,
-                    ) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onTogglePlay()
-                    } else Modifier
-                ),
-            contentAlignment = Alignment.Center,
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (circleAlpha > 0.005f) {
-                Box(
-                    Modifier
-                        .size(circleDiameter * 1.18f)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = circleAlpha)),
-                )
+            BitChordTransportButton(
+                iconRes = R.drawable.ic_bitchord_previous,
+                iconSize = skipSize,
+                touchSize = skipTouch,
+                circleDiameter = circleDiameter,
+                heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+                interactive = !preview,
+                onHoldStart = onPreviousHoldStart,
+                onHoldEnd = onHoldEnd,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPrevious()
+                },
+            )
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                targetValue = if (pressed) 0.86f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 420f),
+                label = "bcPlayScale",
+            )
+            val circleAlpha by animateFloatAsState(
+                targetValue = if (pressed) 0.14f else 0f,
+                animationSpec = tween(if (pressed) 80 else 220),
+                label = "bcPlayCircle",
+            )
+            Box(
+                modifier = Modifier
+                    .size(playTouch)
+                    .then(
+                        if (!preview) Modifier.clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                        ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlay()
+                        } else Modifier
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (circleAlpha > 0.005f) {
+                    Box(
+                        Modifier
+                            .size(circleDiameter * 1.18f)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = circleAlpha)),
+                    )
+                }
+                AnimatedContent(
+                    targetState = isPlaying,
+                    transitionSpec = {
+                        (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = 0.78f)) togetherWith
+                            (fadeOut(tween(110)) + scaleOut(tween(140), targetScale = 0.78f))
+                    },
+                    label = "bcPlayGlyph",
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                ) { playing ->
+                    Icon(
+                        painter = painterResource(if (playing) R.drawable.ic_bitchord_pause else R.drawable.ic_bitchord_play),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(playSize),
+                    )
+                }
             }
-            AnimatedContent(
-                targetState = isPlaying,
-                transitionSpec = {
-                    (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = 0.78f)) togetherWith
-                        (fadeOut(tween(110)) + scaleOut(tween(140), targetScale = 0.78f))
+            BitChordTransportButton(
+                iconRes = R.drawable.ic_bitchord_next,
+                iconSize = skipSize,
+                touchSize = skipTouch,
+                circleDiameter = circleDiameter,
+                heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+                interactive = !preview,
+                onHoldStart = onNextHoldStart,
+                onHoldEnd = onHoldEnd,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onNext()
                 },
-                label = "bcPlayGlyph",
-                modifier = Modifier.graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                },
-            ) { playing ->
-                Icon(
-                    painter = painterResource(if (playing) R.drawable.ic_bitchord_pause else R.drawable.ic_bitchord_play),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(playSize),
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = holdSpeedLabel != null,
+            enter = fadeIn(tween(120)) + scaleIn(tween(140), initialScale = 0.85f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.85f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-24).dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = holdSpeedLabel.orEmpty(),
+                    color = Color.Black,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
                 )
             }
         }
-        BitChordTransportButton(
-            iconRes = R.drawable.ic_bitchord_next,
-            iconSize = skipSize,
-            touchSize = skipTouch,
-            circleDiameter = circleDiameter,
-            heightScale = PLAYER_SKIP_HEIGHT_SCALE,
-            interactive = !preview,
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onNext()
-            },
-        )
     }
 }
 
@@ -2099,6 +2350,8 @@ private fun BitChordTransportButton(
     circleDiameter: Dp,
     heightScale: Float,
     interactive: Boolean,
+    onHoldStart: (() -> Unit)? = null,
+    onHoldEnd: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -2116,12 +2369,12 @@ private fun BitChordTransportButton(
     Box(
         modifier = Modifier
             .size(touchSize)
-            .then(
-                if (interactive) Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = onClick,
-                ) else Modifier
+            .tapOrHold(
+                enabled = interactive,
+                onTap = onClick,
+                onHoldStart = onHoldStart,
+                onHoldEnd = onHoldEnd,
+                interactionSource = interaction,
             ),
         contentAlignment = Alignment.Center,
     ) {

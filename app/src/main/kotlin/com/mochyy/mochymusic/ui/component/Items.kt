@@ -69,6 +69,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.zIndex
 import androidx.media3.common.MediaItem
@@ -141,6 +142,27 @@ private fun rememberThumbnailRequest(url: String?, sizePx: Int): Any? {
 }
 
 // its own scope so download progress updates recompose only this icon instead of the whole row
+@Composable
+private fun SavedLocalBadge() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(end = 5.dp)
+            .clip(ExactCornerShape(6.dp))
+            .background(Color(0xFF34D399).copy(alpha = 0.16f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.verse_badge_saved_local),
+            color = Color(0xFF34D399),
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun DownloadBadge(songId: String, downloadState: Int?) {
     if (downloadState != null) {
@@ -428,7 +450,11 @@ fun SongListItem(
             Icon.Library()
         }
         if (showDownloadIcon) {
-            DownloadBadge(songId = song.id, downloadState = downloadState)
+            if (song.song.isLocal) {
+                SavedLocalBadge()
+            } else {
+                DownloadBadge(songId = song.id, downloadState = downloadState)
+            }
         }
     },
     isSelected: Boolean = false,
@@ -507,7 +533,11 @@ fun SongGridItem(
             Icon.Library()
         }
         if (showDownloadIcon) {
-            DownloadBadge(songId = song.id, downloadState = downloadState)
+            if (song.song.isLocal) {
+                SavedLocalBadge()
+            } else {
+                DownloadBadge(songId = song.id, downloadState = downloadState)
+            }
         }
     },
     isActive: Boolean = false,

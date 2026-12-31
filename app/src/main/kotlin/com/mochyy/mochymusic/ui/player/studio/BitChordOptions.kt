@@ -10,6 +10,8 @@ import com.mochyy.mochymusic.constants.BitChordBackdropMode
 import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
 import com.mochyy.mochymusic.constants.BitChordCoverMode
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
+import com.mochyy.mochymusic.constants.BitChordDoubleTapAction
+import com.mochyy.mochymusic.constants.BitChordDoubleTapActionKey
 import com.mochyy.mochymusic.constants.BitChordLikeIcon
 import com.mochyy.mochymusic.constants.BitChordLikeIconKey
 import com.mochyy.mochymusic.constants.BitChordLyricLines
@@ -18,6 +20,8 @@ import com.mochyy.mochymusic.constants.BitChordShowOutputNameKey
 import com.mochyy.mochymusic.constants.BitChordShowQualityBadgeKey
 import com.mochyy.mochymusic.constants.BitChordShowTotalDurationKey
 import com.mochyy.mochymusic.constants.BitChordShowVolumeBarKey
+import com.mochyy.mochymusic.constants.BitChordSwipeUpAction
+import com.mochyy.mochymusic.constants.BitChordSwipeUpActionKey
 import com.mochyy.mochymusic.constants.BitChordVibrantChromeKey
 import com.mochyy.mochymusic.ui.player.customize.CoverOption
 import com.mochyy.mochymusic.utils.rememberEnumPreference
@@ -30,6 +34,8 @@ internal fun ColumnScope.BitChordOptions() {
     var backdropMode by rememberEnumPreference(BitChordBackdropModeKey, BitChordBackdropMode.ARTWORK_MESH)
     var lyricLines by rememberEnumPreference(BitChordLyricLinesKey, BitChordLyricLines.TWO_LINES)
     var likeIcon by rememberEnumPreference(BitChordLikeIconKey, BitChordLikeIcon.STAR)
+    var swipeUpAction by rememberEnumPreference(BitChordSwipeUpActionKey, BitChordSwipeUpAction.LYRICS)
+    var doubleTapAction by rememberEnumPreference(BitChordDoubleTapActionKey, BitChordDoubleTapAction.LIKE)
     var vibrantChrome by rememberPreference(BitChordVibrantChromeKey, defaultValue = true)
     val oledPresetOn = backdropMode == BitChordBackdropMode.PURE_BLACK && !vibrantChrome
 
@@ -87,6 +93,26 @@ internal fun ColumnScope.BitChordOptions() {
                 selected = likeIcon == option,
                 onClick = { likeIcon = option },
                 caption = if (index == 0) stringResource(R.string.ps_bitchord_like_caption) else null,
+                compact = true,
+            ) {
+                TwoLines(stringResource(option.titleRes), stringResource(option.descRes))
+            }
+        }
+        BitChordSwipeUpAction.entries.forEachIndexed { index, option ->
+            OptionRow(
+                selected = swipeUpAction == option,
+                onClick = { swipeUpAction = option },
+                caption = if (index == 0) stringResource(R.string.ps_bitchord_swipe_up_caption) else null,
+                compact = true,
+            ) {
+                TwoLines(stringResource(option.titleRes), stringResource(option.descRes))
+            }
+        }
+        BitChordDoubleTapAction.entries.forEachIndexed { index, option ->
+            OptionRow(
+                selected = doubleTapAction == option,
+                onClick = { doubleTapAction = option },
+                caption = if (index == 0) stringResource(R.string.ps_bitchord_dtap_caption) else null,
                 compact = true,
             ) {
                 TwoLines(stringResource(option.titleRes), stringResource(option.descRes))
@@ -190,4 +216,34 @@ private val BitChordLikeIcon.descRes: Int
     get() = when (this) {
         BitChordLikeIcon.STAR -> R.string.ps_bitchord_like_star_desc
         BitChordLikeIcon.HEART -> R.string.ps_bitchord_like_heart_desc
+    }
+
+private val BitChordSwipeUpAction.titleRes: Int
+    get() = when (this) {
+        BitChordSwipeUpAction.LYRICS -> R.string.ps_bitchord_swipe_up_lyrics
+        BitChordSwipeUpAction.QUEUE -> R.string.ps_bitchord_swipe_up_queue
+        BitChordSwipeUpAction.STREAM_INFO -> R.string.ps_bitchord_swipe_up_stream
+        BitChordSwipeUpAction.OFF -> R.string.ps_bitchord_swipe_up_off
+    }
+
+private val BitChordSwipeUpAction.descRes: Int
+    get() = when (this) {
+        BitChordSwipeUpAction.LYRICS -> R.string.ps_bitchord_swipe_up_lyrics_desc
+        BitChordSwipeUpAction.QUEUE -> R.string.ps_bitchord_swipe_up_queue_desc
+        BitChordSwipeUpAction.STREAM_INFO -> R.string.ps_bitchord_swipe_up_stream_desc
+        BitChordSwipeUpAction.OFF -> R.string.ps_bitchord_swipe_up_off_desc
+    }
+
+private val BitChordDoubleTapAction.titleRes: Int
+    get() = when (this) {
+        BitChordDoubleTapAction.LIKE -> R.string.ps_bitchord_dtap_like
+        BitChordDoubleTapAction.PLAY_PAUSE -> R.string.ps_bitchord_dtap_play
+        BitChordDoubleTapAction.OFF -> R.string.ps_bitchord_dtap_off
+    }
+
+private val BitChordDoubleTapAction.descRes: Int
+    get() = when (this) {
+        BitChordDoubleTapAction.LIKE -> R.string.ps_bitchord_dtap_like_desc
+        BitChordDoubleTapAction.PLAY_PAUSE -> R.string.ps_bitchord_dtap_play_desc
+        BitChordDoubleTapAction.OFF -> R.string.ps_bitchord_dtap_off_desc
     }

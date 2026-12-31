@@ -873,6 +873,10 @@ val BitChordShowVolumeBarKey = booleanPreferencesKey("bitchordShowVolumeBar")
 val BitChordShowQualityBadgeKey = booleanPreferencesKey("bitchordShowQualityBadge")
 val BitChordShowOutputNameKey = booleanPreferencesKey("bitchordShowOutputName")
 val BitChordShowTotalDurationKey = booleanPreferencesKey("bitchordShowTotalDuration")
+enum class BitChordSwipeUpAction { LYRICS, QUEUE, STREAM_INFO, OFF }
+enum class BitChordDoubleTapAction { LIKE, PLAY_PAUSE, OFF }
+val BitChordSwipeUpActionKey = stringPreferencesKey("bitchordSwipeUpAction")
+val BitChordDoubleTapActionKey = stringPreferencesKey("bitchordDoubleTapAction")
 
 // lock screen players picked from the lock screen side of the selector pill; OFF keeps the phone's own lock screen
 enum class LockScreenStyle(@StringRes val displayNameRes: Int, @StringRes val selectorNameRes: Int) {
@@ -1602,3 +1606,7 @@ val SettingsGridViewKey = booleanPreferencesKey("settingsGridView")
 // automatically export completed downloads to Music/Verse/Downloaded and play directly from there
 val AutoExportDownloadsKey = booleanPreferencesKey("autoExportDownloads")
 const val AutoExportDownloadsDefault = true
+enum class AutoExportQualityFilter { ALL, LOSSLESS_ONLY }
+enum class AutoExportFolderLayout { FLAT, BY_ARTIST, BY_PLAYLIST }
+val AutoExportQualityFilterKey = stringPreferencesKey("autoExportQualityFilter")
+val AutoExportFolderLayoutKey = stringPreferencesKey("autoExportFolderLayout")

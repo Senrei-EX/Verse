@@ -507,6 +507,35 @@ fun PlaylistMenu(
                                 }
                             }
                         )
+                        add(
+                            Material3MenuItemData(
+                                title = { Text(text = stringResource(R.string.verse_export_collection)) },
+                                description = { Text(text = stringResource(R.string.verse_export_collection_desc)) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.folder),
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    val appContext = context.applicationContext
+                                    val exporter = dagger.hilt.android.EntryPointAccessors.fromApplication(
+                                        appContext,
+                                        com.mochyy.mochymusic.playback.DownloadExporterEntryPoint::class.java,
+                                    ).downloadExporter()
+                                    val ids = songs.map { it.id }
+                                    onDismiss()
+                                    exporter.exportSongsToMusic(ids) { exported, _ ->
+                                        val msg = if (exported > 0) {
+                                            appContext.getString(R.string.verse_export_collection_done, exported)
+                                        } else {
+                                            appContext.getString(R.string.verse_export_collection_none)
+                                        }
+                                        com.mochyy.mochymusic.ui.component.TopToaster.show(msg)
+                                    }
+                                }
+                            )
+                        )
                     }
                     if (autoPlaylist != true) {
                         add(

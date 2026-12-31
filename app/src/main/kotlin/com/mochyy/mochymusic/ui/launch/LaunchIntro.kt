@@ -25,7 +25,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -262,6 +270,7 @@ internal fun LaunchIntroOverlay(
     val context = LocalContext.current
     // read once for the first frame: it has to match what the splash showed
     val iconArt = remember { state.icon?.let { LaunchIconArt(context, it) } }
+    val wordmark = remember { Animatable(0f) }
 
     LaunchedEffect(state) {
         // while Who's Listening is on screen, hold the mark still instead of letting the essentials timeout fly underneath it
@@ -286,10 +295,15 @@ internal fun LaunchIntroOverlay(
         if (state.prelude.value < 1f) {
             state.prelude.animateTo(1f, tween(PreludeMillis, easing = LinearEasing))
         }
+        // Verse Concept D (Sonic Reveal): reveal the tracked VERSE wordmark briefly beneath the centered logo
+        wordmark.animateTo(1f, tween(320, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+        kotlinx.coroutines.delay(220L)
         // mochy's own mark first, then the pack's scene builds up around it
         if (sceneReady?.await() == true) scene?.play(context)
         val flightAt = SystemClock.uptimeMillis()
         var worstFrame = 0L
+        // Keep Home's top-left Verse logo visible immediately as the centered Sonic Reveal fades cleanly away
+        state.landed = true
         coroutineScope {
             val watch = if (com.mochyy.mochymusic.BuildConfig.DEBUG) launch {
                 var last = withFrameNanos { it }
@@ -300,8 +314,7 @@ internal fun LaunchIntroOverlay(
                 }
             } else null
             launch { state.rise.animateTo(1f, tween(RiseTotalMillis, RiseDelayMillis, LinearEasing)) }
-            state.flight.animateTo(1f, tween(FlightMillis, easing = LinearEasing))
-            state.landed = true
+            state.flight.animateTo(1f, tween(440, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
             watch?.cancel()
         }
         Timber.tag("LaunchIntro").d(
@@ -371,14 +384,15 @@ internal fun LaunchIntroOverlay(
                             scaleX = ratio
                             scaleY = ratio
                             val p = state.prelude.value
-                            val blur = if (p < 1f) preludeLook(p).blur else BlurPeak * bell((state.flight.value - 0.04f) / 0.76f)
-                            renderEffect = BlurEffectCache.element(blur * baseUnit)
+                            val exitT = state.flight.value
+                            val blur = if (p < 1f) preludeLook(p).blur else 0f
+                            alpha = if (p < 1f) 1f else 1f - smoothstep(0.05f, 0.82f, exitT)
+                            renderEffect = if (blur > 0.01f) BlurEffectCache.element(blur * baseUnit) else null
                         }
                     }
                 }
                 .drawBehind {
                     val t = state.flight.value
-                    if (state.landed) return@drawBehind
                     val baseUnit = SplashIconSize.toPx() / SplashViewport
                     val p = state.prelude.value
                     if (p < 1f && iconArt != null) {
@@ -394,105 +408,98 @@ internal fun LaunchIntroOverlay(
                         }
                         return@drawBehind
                     }
-                    val fade = if (state.markBounds == null) 1f - smoothstep(0.55f, 1f, t) else 1f
-                    val filledAlpha = (1f - smoothstep(0.3f, 0.78f, t)) * fade
-                    val outlineAlpha = smoothstep(0.12f, 0.6f, t) * fade
+                    val exitAlpha = 1f - smoothstep(0.05f, 0.82f, t)
+                    if (exitAlpha <= 0.002f) return@drawBehind
                     drawIntoCanvas { canvas ->
                         val native = canvas.nativeCanvas
                         native.save()
                         native.translate(-LayerBounds.left * baseUnit, -LayerBounds.top * baseUnit)
                         native.scale(baseUnit, baseUnit)
-                        art.draw(native, filledAlpha, outlineAlpha)
+                        art.draw(native, exitAlpha, 0f)
                         native.restore()
                     }
                 }
+        )
+
+        // Tracked VERSE wordmark revealed smoothly beneath the centered logo (Concept D: Sonic Reveal)
+        Text(
+            text = "VERSE",
+            style = TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                letterSpacing = 0.42.em,
+                color = Color.White.copy(alpha = 0.90f),
+            ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(top = 136.dp)
+                .graphicsLayer {
+                    val inP = wordmark.value
+                    val outP = 1f - smoothstep(0f, 0.65f, state.flight.value)
+                    val s = 1f - 0.16f * state.flight.value
+                    alpha = inP * outP
+                    translationY = (1f - inP) * 10.dp.toPx()
+                    scaleX = s
+                    scaleY = s
+                },
         )
 
         if (scene != null) PackOpeningLayers(scene, front = true, flight = { state.flight.value })
     }
 }
 
-/** the mark's place at the flight's current point, for an overlay of [size] */
+/** the mark's place for Concept D (Sonic Reveal): centered, softly scaling down as it dissolves */
 private fun Density.placementAt(state: LaunchIntroState, size: IntSize): MarkPlacement {
     val t = state.flight.value
     val splashSize = SplashIconSize.toPx()
     val startUnit = splashSize / SplashViewport
     val startOrigin = Offset(size.width / 2f - splashSize / 2f, size.height / 2f - splashSize / 2f)
-
-    val target = state.markBounds
-    val endUnit: Float
-    val endOrigin: Offset
-    if (target != null) {
-        // the logo is an Icon: its art is fitted and centred in the logo's box
-        endUnit = min(target.width / MarkViewportWidth, target.height / MarkViewportHeight)
-        val artLeft = target.left + (target.width - MarkViewportWidth * endUnit) / 2f
-        val artTop = target.top + (target.height - MarkViewportHeight * endUnit) / 2f
-        endOrigin = Offset(artLeft, artTop) - MarkOffset * endUnit
-    } else {
-        // nowhere to land (Home never laid out): settle smaller where it is and fade
-        endUnit = startUnit * 0.6f
-        endOrigin = startOrigin + Pivot * (startUnit - endUnit)
-    }
-
-    val unit = startUnit * (endUnit / startUnit).pow(ScaleEasing.transform(t))
-    val pivot = lerp(startOrigin + Pivot * startUnit, endOrigin + Pivot * endUnit, MoveEasing.transform(t))
-    return MarkPlacement(origin = pivot - Pivot * unit, unit = unit)
+    val unit = startUnit * (1f - 0.16f * t)
+    val origin = startOrigin + Pivot * (startUnit - unit)
+    return MarkPlacement(origin = origin, unit = unit)
 }
 
-/** the two marks, in the splash drawable's units, ready to draw at any scale */
+/** Verse Concept 5 play-wave mark, matching ic_splash_mark.xml pixel-for-pixel in the 235x235 splash viewport */
 private class LaunchMarkArt {
-    private val triangle = path(
-        "M163.5 96.3493C180.167 105.972 180.167 130.028 163.5 139.651L108 171.694C91.3333 181.316 " +
-            "70.5 169.288 70.5 150.043V85.9569C70.5 66.7119 91.3333 54.6838 108 64.3063L163.5 96.3493Z"
+    private val topHalf = path(
+        "M32.5,44.04 L32.5,39.66 A7.6,7.6 0 0,1 43.9,33.08 L68.73,47.42 A7.6,7.6 0 0,1 72.46,52.99 " +
+            "L70.98,53.26 L69.4,53.59 L67.95,53.95 L66.61,54.34 L65.37,54.76 L64.22,55.19 L63.17,55.64 " +
+            "L62.2,56.1 L61.3,56.56 L60.48,57.03 L59.72,57.48 L59.01,57.93 L58.36,58.36 L57.75,58.76 " +
+            "L57.18,59.14 L56.64,59.48 L56.12,59.79 L55.63,60.05 L55.21,60.24 L54.88,60.35 L54.59,60.41 " +
+            "L54.35,60.43 L54.14,60.41 L53.94,60.36 L53.72,60.27 L53.47,60.14 L53.2,59.95 L52.9,59.7 " +
+            "L52.58,59.38 L52.24,58.99 L51.89,58.53 L51.52,58.01 L51.15,57.44 L50.76,56.8 L50.37,56.12 " +
+            "L49.96,55.38 L49.54,54.6 L49.11,53.78 L48.66,52.91 L48.2,52.01 L47.73,51.08 L47.22,50.08 " +
+            "L46.65,49.06 L46.02,48.09 L45.33,47.21 L44.6,46.41 L43.81,45.7 L42.98,45.08 L42.11,44.56 " +
+            "L41.2,44.12 L40.25,43.78 L39.29,43.54 L38.3,43.38 L37.3,43.31 L36.29,43.33 L35.27,43.42 " +
+            "L34.25,43.59 L32.5,44.04 Z"
     )
-    // the face: the little chevron and the smile under it
-    private val face = path("M97 112L108.5 98L120 112M110.325 125C111.871 133.439 121.868 148.704 142.944 149.92")
+    private val bottomHalf = path(
+        "M32.5,48.16 L33.4,47.84 L34.22,47.6 L35.01,47.41 L35.77,47.29 L36.5,47.22 L37.2,47.21 " +
+            "L37.87,47.26 L38.5,47.36 L39.11,47.51 L39.69,47.72 L40.26,47.99 L40.8,48.32 L41.33,48.71 " +
+            "L41.85,49.18 L42.35,49.73 L42.84,50.36 L43.31,51.08 L43.78,51.92 L44.25,52.85 L44.73,53.78 " +
+            "L45.19,54.69 L45.65,55.57 L46.09,56.43 L46.53,57.25 L46.97,58.04 L47.41,58.8 L47.85,59.52 " +
+            "L48.3,60.2 L48.76,60.85 L49.23,61.46 L49.73,62.03 L50.25,62.56 L50.82,63.04 L51.42,63.46 " +
+            "L52.08,63.81 L52.79,64.09 L53.53,64.26 L54.31,64.32 L55.09,64.28 L55.87,64.13 L56.63,63.88 " +
+            "L57.37,63.55 L58.05,63.18 L58.68,62.8 L59.29,62.41 L59.9,62.02 L60.51,61.61 L61.12,61.21 " +
+            "L61.77,60.8 L62.44,60.4 L63.16,59.99 L63.93,59.59 L64.76,59.2 L65.68,58.81 L66.67,58.43 " +
+            "L67.77,58.07 L68.96,57.72 L70.28,57.39 L71.72,57.08 L71.89,57.05 A7.6,7.6 0 0,1 68.73,60.58 " +
+            "L43.9,74.92 A7.6,7.6 0 0,1 32.5,68.34 Z"
+    )
     private val mask = Path().apply { addCircle(Pivot.x, Pivot.y, SplashMaskRadius, Path.Direction.CW) }
-
-    // ic_splash_mark: a white shape with a dark outline and a dark face
     private val fill = paint(android.graphics.Color.WHITE) { style = Paint.Style.FILL }
-    private val darkOutline = paint(0xFF212121.toInt()) {
-        style = Paint.Style.STROKE
-        strokeWidth = 19f
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val darkFace = paint(0xFF212121.toInt()) {
-        style = Paint.Style.STROKE
-        strokeWidth = 11f
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
 
-    // ic_mochy_mark: the same outline and face, white, nothing filled
-    private val lightOutline = paint(android.graphics.Color.WHITE) {
-        style = Paint.Style.STROKE
-        strokeWidth = 19f
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val lightFace = paint(android.graphics.Color.WHITE) {
-        style = Paint.Style.STROKE
-        strokeWidth = 11f
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-
-    fun draw(canvas: android.graphics.Canvas, filledAlpha: Float, outlineAlpha: Float, filledScale: Float = 1f) {
-        // each mark is faded as a whole, so its overlapping strokes never show through each other
-        if (filledAlpha > 0.002f) {
-            canvas.saveLayerAlpha(LayerBounds, (filledAlpha * 255f).toInt())
-            canvas.scale(filledScale, filledScale, Pivot.x, Pivot.y)
-            canvas.clipPath(mask)
-            canvas.drawPath(triangle, fill)
-            canvas.drawPath(triangle, darkOutline)
-            canvas.drawPath(face, darkFace)
-            canvas.restore()
-        }
-        if (outlineAlpha > 0.002f) {
-            canvas.saveLayerAlpha(ArtBounds, (outlineAlpha * 255f).toInt())
-            canvas.drawPath(triangle, lightOutline)
-            canvas.drawPath(face, lightFace)
-            canvas.restore()
-        }
+    fun draw(canvas: android.graphics.Canvas, filledAlpha: Float, @Suppress("UNUSED_PARAMETER") outlineAlpha: Float, filledScale: Float = 1f) {
+        if (filledAlpha <= 0.002f) return
+        canvas.saveLayerAlpha(LayerBounds, (filledAlpha * 255f).toInt())
+        canvas.scale(filledScale, filledScale, Pivot.x, Pivot.y)
+        canvas.clipPath(mask)
+        canvas.translate(62.5f, 61.5f)
+        canvas.scale(2.0f, 2.0f)
+        canvas.translate(-25f, -26f)
+        canvas.drawPath(topHalf, fill)
+        canvas.drawPath(bottomHalf, fill)
+        canvas.restore()
     }
 
     private fun path(data: String): Path = PathParser.createPathFromPathData(data)

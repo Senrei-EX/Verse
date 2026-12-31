@@ -445,7 +445,14 @@ class StyleActions(
     val onEqualizer: (() -> Unit)? = null,
     // long-press hold with Mochy's rising haptic ramp to open the player style selector/studio
     val onHoldToStudio: (() -> Unit)? = null,
+    // double-tap cover like handler (triggers LikeBurst flying heart from root coordinates)
+    val onDoubleTapLike: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
+    // shared LikeBurst state so alternate styles can register their like button as the landing target
+    val likeBurst: com.mochyy.mochymusic.ui.player.LikeBurstState? = null,
 )
+
+/** Live swipe-up drag progress (0f..1.35f) for BitChord's bottom indicator pill. */
+internal val LocalBitChordSwipeUpProgress = androidx.compose.runtime.staticCompositionLocalOf<() -> Float> { { 0f } }
 
 // whether the style on now is turned sideways and the switch for it, read as lambdas since the actions are built once
 @Stable
@@ -472,12 +479,13 @@ fun Modifier.styleGestures(
     carousel: com.mochyy.mochymusic.ui.player.SongCarousel?,
     player: () -> androidx.media3.common.Player?,
     onLongPress: (() -> Unit)? = null,
+    onDoubleTap: ((Offset) -> Unit)? = null,
 ): Modifier =
     if (!enabled) this else this
-        .pointerInput(enabled, interactive, onLongPress) {
+        .pointerInput(enabled, interactive, onLongPress, onDoubleTap) {
             whileStyleInteractive(interactive) {
                 detectTapGestures(
-                    onDoubleTap = { onToggle() },
+                    onDoubleTap = { pos -> if (onDoubleTap != null) onDoubleTap(pos) else onToggle() },
                     onLongPress = onLongPress?.let { cb -> { cb() } },
                 )
             }
