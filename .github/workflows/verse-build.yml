@@ -102,24 +102,33 @@ jobs:
           nproc
           free -h
           ram_mb=$(free -m | awk '/^Mem:/ {print $2}')
-          gradle_args=""
+          swap_mb=$(free -m | awk '/^Swap:/ {print $2}')
+          gradle_args=()
           if [ "$ram_mb" -lt 12000 ]; then
-            echo "Private/7GB-class runner detected (${ram_mb} MB RAM): enabling 4G swap + single-JVM heap."
-            sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
-            sudo chmod 600 /swapfile
-            sudo mkswap /swapfile
-            sudo swapon /swapfile
-            free -h
-            gradle_args="-Dorg.gradle.jvmargs=-Xmx4608m -Dkotlin.compiler.execution.strategy=in-process --max-workers=2"
+            echo "Private/7GB-class runner detected (${ram_mb} MB RAM, ${swap_mb} MB swap): using single-JVM heap."
+            if [ "$swap_mb" -lt 6000 ]; then
+              sudo fallocate -l 4G /verse_swapfile || sudo dd if=/dev/zero of=/verse_swapfile bs=1M count=4096 status=none
+              sudo chmod 600 /verse_swapfile
+              sudo mkswap /verse_swapfile
+              sudo swapon /verse_swapfile
+              free -h
+            fi
+            gradle_args=(
+              "-Dorg.gradle.jvmargs=-Xmx4608m -XX:+UseParallelGC"
+              "-Dkotlin.compiler.execution.strategy=in-process"
+              "--max-workers=2"
+            )
           else
-            gradle_args="-Dorg.gradle.jvmargs=-Xmx6144m -Dkotlin.daemon.jvm.options=-Xmx5120m"
+            gradle_args=(
+              "-Dorg.gradle.jvmargs=-Xmx6144m -Dkotlin.daemon.jvm.options=-Xmx5120m -XX:+UseParallelGC"
+            )
           fi
           if [ "$VARIANT" = "fast" ]; then
             task=":app:assembleArm64FossFast"
           else
             task=":app:assembleArm64FossRelease"
           fi
-          ./gradlew "$task" $gradle_args --no-configuration-cache --console=plain --warning-mode summary
+          ./gradlew "$task" "${gradle_args[@]}" --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Verify APK signature & prepare output
         run: |
