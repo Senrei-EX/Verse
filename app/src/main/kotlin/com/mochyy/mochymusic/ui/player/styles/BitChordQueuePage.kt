@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.BitChordBackdropMode
@@ -105,7 +108,14 @@ internal fun BitChordQueuePage(
     val track by connection.uiState.trackInfo.collectAsState()
     val transport by connection.uiState.transportState.collectAsState()
     val (infiniteQueue) = rememberPreference(InfiniteQueueKey, defaultValue = true)
+    val context = LocalContext.current
     val density = LocalDensity.current
+    val headerArtRequest = remember(context, track.thumbnailUrl) {
+        ImageRequest.Builder(context)
+            .data(track.thumbnailUrl)
+            .crossfade(false)
+            .build()
+    }
     val playerHaptics = LocalMochyHaptics.current
     val nav = WindowInsets.stableSystemBars.asPaddingValues().calculateBottomPadding()
 
@@ -202,7 +212,7 @@ internal fun BitChordQueuePage(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AsyncImage(
-                                    model = track.thumbnailUrl,
+                                    model = headerArtRequest,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier

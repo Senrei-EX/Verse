@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.player.styles
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -65,7 +66,7 @@ internal class PlayerPages {
     fun flown(): Float = motions.values.maxOfOrNull { if (it.flies) it.shown.value else 0f }?.coerceIn(0f, 1f) ?: 0f
 
     /** the player's own cover is out while a page has it in the air */
-    fun hidesCover(): Boolean = motions.values.any { it.isFlying }
+    fun hidesCover(): Boolean = motions.values.any { it.hidesBigCover }
 }
 
 /** how far one page is in: the page itself, and what's under its header a little behind */
@@ -73,11 +74,18 @@ internal class PlayerPages {
 internal class PageMotions {
     val shown = Animatable(0f)
     val content = Animatable(0f)
+    val flyAlpha = Animatable(1f)
     var isOpen by mutableStateOf(false)
 
     /** the cover's way is part of this opening or closing */
     var flies by mutableStateOf(false)
-    val isFlying: Boolean get() = flies && (shown.isRunning || shown.value in 0.001f..0.999f)
+    val isFlying: Boolean get() = flies && (shown.isRunning || flyAlpha.isRunning || shown.value in 0.001f..0.999f)
+    val hidesSmallCover: Boolean get() = when {
+        shown.value < 0.001f -> true
+        flies && (shown.value < 0.995f || !isOpen) -> true
+        else -> false
+    }
+    val hidesBigCover: Boolean get() = flies && (shown.value < 0.995f || !isOpen)
 
     /** the page took over from the other one, so its header is already there */
     var swaps by mutableStateOf(false)
@@ -89,9 +97,23 @@ internal class PageMotions {
         swaps = other != null && other.shown.value > 0.5f && shown.value < 0.5f
         // the page is laid out and drawn once before it moves, its first frame is the heavy one
         repeat(2) { withFrameNanos { } }
+        flyAlpha.snapTo(1f)
         flies = !swaps && canFly()
         // under the other page it's simply there, and that one fades away over it
-        if (swaps && !isOnTop) shown.snapTo(1f) else launch { shown.animateTo(1f, if (swaps) Crossfade else Lands) }
+        if (swaps && !isOnTop) {
+            shown.snapTo(1f)
+        } else {
+            launch {
+                shown.animateTo(1f, if (swaps) Crossfade else Lands)
+                if (flies && isOpen && shown.value >= 0.995f) {
+                    flyAlpha.animateTo(0f, tween(90))
+                    if (isOpen) {
+                        flies = false
+                        flyAlpha.snapTo(1f)
+                    }
+                }
+            }
+        }
         if (!swaps) delay(ContentLag)
         content.animateTo(1f, Rises)
     }
@@ -112,6 +134,7 @@ internal class PageMotions {
             }
         }
         swaps = false
+        flyAlpha.snapTo(1f)
         flies = canFly()
         try {
             shown.animateTo(0f, Returns)
@@ -152,7 +175,7 @@ internal fun Modifier.playerCoverEnd(pages: PlayerPages?, layer: GraphicsLayer?,
 /** a page's small cover, empty until the big one has landed in it */
 internal fun Modifier.pageCoverEnd(motion: PageMotions?, corner: Float): Modifier {
     if (motion == null) return this
-    return graphicsLayer { alpha = if (motion.isFlying) 0f else 1f }.onPlaced {
+    return graphicsLayer { alpha = if (motion.hidesSmallCover) 0f else 1f }.onPlaced {
         motion.smallCorner = corner
         motion.small = it
     }
@@ -180,6 +203,7 @@ internal fun FlyingCover(pages: PlayerPages, motion: PageMotions) {
                 val box = lerp(from, to, p)
                 shape = TravelClip(box, lerp(big.corner, motion.smallCorner, p.coerceIn(0f, 1f)).coerceIn(0f, box.minDimension / 2f))
                 clip = true
+                alpha = motion.flyAlpha.value
                 // only the foot needs a buffer of its own, and only until it's a whole picture
                 if (big.melts != null && p < WholeBy) compositingStrategy = CompositingStrategy.Offscreen
             }
@@ -191,9 +215,12 @@ internal fun FlyingCover(pages: PlayerPages, motion: PageMotions) {
                 if (own.width <= 0 || own.height <= 0) return@drawBehind
                 val p = motion.shown.value
                 val box = lerp(from, to, p)
+                val s = maxOf(box.width / own.width, box.height / own.height)
+                val dx = box.left + (box.width - own.width * s) * 0.5f
+                val dy = box.top + (box.height - own.height * s) * 0.5f
                 withTransform({
-                    translate(box.left, box.top)
-                    scale(box.width / own.width, box.height / own.height, Offset.Zero)
+                    translate(dx, dy)
+                    scale(s, s, Offset.Zero)
                 }) { drawLayer(big.layer) }
                 val melts = big.melts ?: return@drawBehind
                 if (p >= WholeBy) return@drawBehind
@@ -228,7 +255,7 @@ private fun SkinBlock.holdsCover(): Boolean = when (this) {
 
 private const val WholeBy = 0.45f
 private const val ContentLag = 50L
-private val Lands = spring<Float>(dampingRatio = 0.82f, stiffness = 215f, visibilityThreshold = 0.0005f)
+private val Lands = spring<Float>(dampingRatio = 0.94f, stiffness = 300f, visibilityThreshold = 0.005f)
 private val Returns = spring<Float>(dampingRatio = 0.96f, stiffness = 320f, visibilityThreshold = 0.005f)
 private val Rises = spring<Float>(dampingRatio = 0.86f, stiffness = 210f, visibilityThreshold = 0.0005f)
 private val Sinks = spring<Float>(dampingRatio = 1f, stiffness = 900f)
