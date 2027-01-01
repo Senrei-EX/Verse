@@ -45,3 +45,59 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. All `
 ## [v1.1.1] — Abstergo
 - Fixed cover blink when returning from fullscreen lyrics.
 - Fixed Queue search bar clearance and refined the Verse launcher icon.
+
+## [v1.1.0] — Abstergo
+- Fixed 1-frame album cover flicker when returning from Lyrics/Queue by keeping the flying cover overlay visible until the morph completes.
+- Kept screen awake exclusively while fullscreen Lyrics is open (respecting the global Keep Screen On setting).
+- Fixed Queue header right padding (`74dp` → `128dp`) so long track titles clear the Search and Like icons.
+- Synced `smartQueueActive` immediately on seamless radio start, and improved Smart Queue Refresh to deprioritize previous upcoming tracks for fresher variety.
+- Disabled drag-reorder handles while filtering Queue search results, and closed the expand menu first on Back press in Lyrics/Queue.
+- Introduced the **Abstergo** codename for the `1.x` release series.
+
+## [v1.0.9] — Abstergo
+- Fixed alternate player top drag handle to respect the Hidden default.
+- Enabled universal **Smart Queue** for all standalone non-album/non-playlist songs, including Home shelves.
+- Added Smart Queue subtitle, **Refresh**, and **Clear** pills directly on Queue *Continue playing*, plus Smart Queue toggle and Reset memory tool in Verse Hub.
+- Added **2-step swipe down** from fullscreen Lyrics & Queue (first swipe returns to Player, second swipe returns to Home).
+- Added synchronized vertical conveyor transition for the 2-line mini lyrics strip.
+
+## [v1.0.8] — Abstergo
+- Enabled **Animated Canvas** cover overlay by default (respecting Wi-Fi only, Data Saver, carousel swipe, and morph fade).
+- Defaulted top drag handle to Hidden and Volume Bar to Off for a cleaner, taller cover layout.
+- Upgraded player transport row to **5 buttons** (Shuffle, Previous, Play/Pause, Next, Repeat Off/All/One) with active indicator dots.
+- Added **soft glass lyric card** (Gaya B) with a gently faded second line.
+- Made Output Sheet device connections explicit (disabled auto Cast discovery; added *Connect to another device* and Connect/Disconnect pill buttons).
+- Refined **Smart Queue** mood preservation, enabled mood chips by default, and added Queue Search, Refresh, and Clear controls.
+- Hardened AI lyrics translation parser (strip thinking tags, tolerant JSON/bracket/line fallback, mid-stream error detection) and added *Remove duplicates* to playlists.
+
+## [v1.0.7] — Abstergo
+- Simplified AI lyrics translation workflow and provider configuration.
+- Polished 120Hz motion and UI transitions across player and navigation surfaces.
+- Updated repository README with neutral Verse documentation.
+
+## [v1.0.6] — Abstergo
+- Added **Sonic Reveal** splash screen animation.
+- Added player swipe gestures and smooth cover-to-Queue morph transition.
+- Added smart auto-export for downloaded tracks and Verse Hub utility tools.
+- Replaced upstream README with dedicated Verse documentation.
+
+## [v1.0.5] — Abstergo
+- Added smooth cover morph transition between player and fullscreen lyrics.
+- Added flagship fullscreen lyrics controls and responsive long-press interactions.
+
+## [v1.0.4] — Abstergo
+- Added custom **Verse** navigation tab icon.
+- Set BitChord player skin as default and added an **OLED** backdrop preset.
+- Added long-press to rotate to next stream provider, built-in download manager support, and Verse Hub quick toggles.
+
+## [v1.0.3] — Abstergo
+- Added animated interlude lyric dots in the player lyrics strip.
+- Added lyrics offset synchronization controls and *Rotate source providers* option.
+
+## [v1.0.2] — Abstergo
+- Fixed offline `StreamInfo` provider resolution.
+- Added per-module HTTPS host toggle and enabled direct provider playback by default.
+
+## [v1.0.1] — Abstergo
+- Initial public **Verse** (`com.senrei.verse`) release — signed `arm64-v8a` FOSS build.
+- Full Verse rebrand, `Music/Verse/Downloaded` offline audio export, authentic BitChord player UI with 2-line solid/dim lyrics, and BitChord Studio Editor.
