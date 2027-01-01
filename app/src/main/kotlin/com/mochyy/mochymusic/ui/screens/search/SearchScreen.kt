@@ -191,7 +191,7 @@ fun SearchScreen(
                 focusManager.clearFocus()
                 navController.navigate(searchRoute(text, selected.first))
                 if (!pauseSearchHistory) coroutineScope.launch(Dispatchers.IO) {
-                    database.query { insert(SearchHistory(query = text)) }
+                    database.query { saveSearchHistory(text) }
                 }
             } else if (localOnlySearch && text.isNotEmpty()) {
                 // local-only mode: library matches stay on screen with zero online queries
@@ -224,7 +224,7 @@ fun SearchScreen(
                 }
                 if (!pauseSearchHistory) {
                     coroutineScope.launch(Dispatchers.IO) {
-                        database.query { insert(SearchHistory(query = text)) }
+                        database.query { saveSearchHistory(text) }
                     }
                 }
             }
@@ -312,18 +312,12 @@ fun SearchScreen(
                     }
                 } else {
                     val suggestionViewModel: OnlineSearchSuggestionViewModel = hiltViewModel()
-                    val peopleViewModel: com.mochyy.mochymusic.viewmodels.PeopleSearchViewModel = hiltViewModel()
                     LaunchedEffect(active, query.text) {
                         if (active) {
                             suggestionViewModel.query.value = query.text
-                            peopleViewModel.query.value = query.text
                         }
                     }
-                    DisposableEffect(peopleViewModel) {
-                        onDispose { peopleViewModel.query.value = "" }
-                    }
                     val suggestionState by suggestionViewModel.viewState.collectAsStateWithLifecycle()
-                    val peopleState by peopleViewModel.state.collectAsStateWithLifecycle()
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val titleTravelPx = remember(density) { with(density) { SearchTitleBlockHeight.toPx() } }
                     Box(
@@ -354,9 +348,9 @@ fun SearchScreen(
                                 }
                             },
                             navController = navController,
-                            people = peopleState.people,
-                            myId = peopleState.myId,
-                            onToggleFollow = peopleViewModel::toggleFollow,
+                            people = emptyList(),
+                            myId = null,
+                            onToggleFollow = {},
                         )
                     }
                 }

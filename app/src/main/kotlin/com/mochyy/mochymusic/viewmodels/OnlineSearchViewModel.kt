@@ -19,6 +19,10 @@ import com.mochyy.mochymusic.constants.HideYoutubeShortsKey
 import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.importer.ImportMatches
 import com.mochyy.mochymusic.importer.ImportSource
+import com.mochyy.mochymusic.importer.ImportedTrack
+import com.mochyy.mochymusic.importer.LinkImporter
+import com.mochyy.mochymusic.importer.LinkSource
+import com.mochyy.mochymusic.importer.ParsedImport
 import com.mochyy.mochymusic.importer.TrackMatcher
 import com.mochyy.mochymusic.models.ItemsPage
 import com.mochyy.mochymusic.models.toMediaMetadata
@@ -26,7 +30,9 @@ import com.mochyy.mochymusic.module.IntegrationArtist
 import com.mochyy.mochymusic.module.IntegrationSearchResult
 import com.mochyy.mochymusic.module.IntegrationTrack
 import com.mochyy.mochymusic.module.ServiceIds
+import com.mochyy.mochymusic.module.catalog.SearchFilter.Companion.FILTER_SONG
 import com.mochyy.mochymusic.module.catalog.SearchSummaryPage
+import com.mochyy.mochymusic.module.catalog.SongItem
 import com.mochyy.mochymusic.module.catalog.filterExplicit
 import com.mochyy.mochymusic.module.catalog.filterVideoSongs
 import com.mochyy.mochymusic.module.catalog.filterYoutubeShorts
@@ -34,6 +40,7 @@ import com.mochyy.mochymusic.playback.PlayerConnection
 import com.mochyy.mochymusic.playback.queues.ListQueue
 import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.ui.component.TopToaster
+import com.mochyy.mochymusic.utils.OfflineMode
 import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.utils.get
 import com.mochyy.mochymusic.utils.reportException
@@ -43,6 +50,7 @@ import com.mochyy.mochymusic.modules.graph.AppRoutes
 import com.mochyy.mochymusic.modules.graph.SlotItems
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -81,7 +89,16 @@ constructor(
         private set
     var serviceSearching by mutableStateOf(false)
         private set
+    var serviceFailed by mutableStateOf(false)
+        private set
     var serviceBusyTrackKey by mutableStateOf<String?>(null)
+        private set
+
+    // Smart music URL detection (Spotify / Apple Music / Tidal / Deezer / SoundCloud / YouTube)
+    val detectedLinkSource: LinkSource? = LinkImporter.detect(query)
+    var resolvedLink by mutableStateOf<ParsedImport?>(null)
+        private set
+    var resolvingLink by mutableStateOf(false)
         private set
 
     /** every source search can switch between, from the app graph's search stack, the first one being where it opens */
@@ -95,8 +112,18 @@ constructor(
 
     private var searchJob: Job? = null
     private var pageJob: Job? = null
+    private var prefetchJob: Job? = null
 
     init {
+        if (detectedLinkSource != null && !OfflineMode.isOn) {
+            viewModelScope.launch {
+                resolvingLink = true
+                resolvedLink = withContext(Dispatchers.IO) {
+                    runCatching { LinkImporter.fetch(query) }.getOrNull()
+                }
+                resolvingLink = false
+            }
+        }
         start(selectedSource)
     }
 
@@ -104,10 +131,12 @@ constructor(
     fun selectSource(id: String) {
         if (id == selectedSource) return
         pageJob?.cancel()
+        prefetchJob?.cancel()
         filter.value = null
         failedFilters.clear()
         summaryFailed = false
         serviceSearching = false
+        serviceFailed = false
         selectedSource = id
         serviceResult = null
         summaryPage = null
@@ -130,10 +159,23 @@ constructor(
                 activeServiceId = activeMod.serviceId
                 activeServiceName = activeMod.info.name
                 serviceSearching = true
-                val res = withContext(Dispatchers.IO) {
-                    runCatching { activeMod.search(query, limit = 25) }.getOrElse { IntegrationSearchResult() }
+                serviceFailed = false
+                var attempt = 0
+                var found: IntegrationSearchResult? = null
+                while (attempt < 2 && found == null) {
+                    found = withContext(Dispatchers.IO) {
+                        runCatching { activeMod.search(query, limit = 25) }.getOrNull()
+                    }
+                    if (found == null && attempt == 0) delay(400)
+                    attempt++
                 }
-                serviceResult = res
+                if (found != null) {
+                    serviceResult = found
+                    serviceFailed = false
+                } else {
+                    serviceResult = null
+                    serviceFailed = true
+                }
                 serviceSearching = false
                 return@launch
             }
@@ -147,7 +189,12 @@ constructor(
     }
 
     fun retry() {
-        if (activeServiceId != null) return
+        if (activeServiceId != null) {
+            serviceFailed = false
+            serviceResult = null
+            start(selectedSource)
+            return
+        }
         val activeFilter = filter.value
         if (activeFilter == null) {
             summaryFailed = false
@@ -159,28 +206,41 @@ constructor(
 
     private suspend fun loadFilter(activeFilter: com.mochyy.mochymusic.module.catalog.SearchFilter?) {
         if (activeFilter == null) {
-            if (summaryPage != null || summaryFailed) return
-            CatalogBackend
-                .searchSummary(query).also { currentCoroutineContext().ensureActive() }
-                .onSuccess {
+            if (summaryPage != null) return
+            summaryFailed = false
+            var attempt = 0
+            var lastError: Throwable? = null
+            while (attempt < 2) {
+                val res = CatalogBackend.searchSummary(query).also { currentCoroutineContext().ensureActive() }
+                if (res.isSuccess) {
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                     val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
                     summaryFailed = false
                     summaryPage =
-                        it.filterExplicit(
+                        res.getOrThrow().filterExplicit(
                             hideExplicit,
                         ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts).withoutRepeats()
-                }.onFailure {
-                    summaryFailed = true
-                    reportException(it)
+                    prefetchMusicFilter()
+                    return
+                } else {
+                    lastError = res.exceptionOrNull()
+                    if (attempt == 0) delay(400)
                 }
+                attempt++
+            }
+            summaryFailed = true
+            lastError?.let { reportException(it) }
         } else {
             val key = activeFilter.value
-            if (viewStateMap[key] != null || failedFilters[key] == true) return
-            CatalogBackend
-                .search(query, activeFilter).also { currentCoroutineContext().ensureActive() }
-                .onSuccess { result ->
+            if (viewStateMap[key] != null) return
+            failedFilters[key] = false
+            var attempt = 0
+            var lastError: Throwable? = null
+            while (attempt < 2) {
+                val res = CatalogBackend.search(query, activeFilter).also { currentCoroutineContext().ensureActive() }
+                if (res.isSuccess) {
+                    val result = res.getOrThrow()
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                     val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
@@ -196,10 +256,64 @@ constructor(
                                 .filterYoutubeShorts(hideYoutubeShorts),
                             result.continuation,
                         )
-                }.onFailure {
-                    failedFilters[key] = true
-                    reportException(it)
+                    return
+                } else {
+                    lastError = res.exceptionOrNull()
+                    if (attempt == 0) delay(400)
                 }
+                attempt++
+            }
+            failedFilters[key] = true
+            lastError?.let { reportException(it) }
+        }
+    }
+
+    // Quietly warm the Music tab after All loads so switching tabs feels instantaneous
+    private fun prefetchMusicFilter() {
+        val songKey = FILTER_SONG.value
+        if (OfflineMode.isOn || !CatalogBackend.isAvailable.value || viewStateMap[songKey] != null || prefetchJob?.isActive == true) return
+        prefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val result = CatalogBackend.search(query, FILTER_SONG).getOrNull() ?: return@runCatching
+                val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+                val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
+                val page = ItemsPage(
+                    result.items
+                        .distinctBy { it.id }
+                        .filterExplicit(hideExplicit)
+                        .filterVideoSongs(hideVideoSongs)
+                        .filterYoutubeShorts(hideYoutubeShorts),
+                    result.continuation,
+                )
+                withContext(Dispatchers.Main) {
+                    if (viewStateMap[songKey] == null) viewStateMap[songKey] = page
+                }
+            }
+        }
+    }
+
+    fun playResolvedTrack(track: ImportedTrack, playerConnection: PlayerConnection) {
+        val ytItem = track.ytItem
+        if (ytItem != null) {
+            playerConnection.playQueue(YouTubeQueue.radio(ytItem.toMediaMetadata()))
+            return
+        }
+        val videoId = track.videoId
+        if (!videoId.isNullOrBlank()) {
+            playerConnection.playQueue(YouTubeQueue.radio(videoId))
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = CatalogBackend.search("${track.title} ${track.artist}".trim(), FILTER_SONG)
+                .getOrNull()?.items?.filterIsInstance<SongItem>()?.firstOrNull()
+            if (found != null) {
+                withContext(Dispatchers.Main) {
+                    playerConnection.playQueue(YouTubeQueue.radio(found.toMediaMetadata()))
+                }
+            } else {
+                TopToaster.show(context.getString(R.string.search_no_results))
+            }
         }
     }
 

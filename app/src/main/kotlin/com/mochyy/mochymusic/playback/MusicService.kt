@@ -1486,6 +1486,7 @@ class MusicService :
             }
         }
 
+        com.mochyy.mochymusic.playback.queues.VerseSmartQueue.initialize(this, database)
         dataStore.data.map { it[com.mochyy.mochymusic.constants.VerseSmartQueueKey] ?: true }.distinctUntilChanged().collect(scope) { on ->
             com.mochyy.mochymusic.playback.queues.VerseSmartQueue.enabled = on
             syncSmartQueueActive()

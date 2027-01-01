@@ -403,6 +403,17 @@
     <string name="verse_lyrics_sync_reset">Reset</string>
     <string name="verse_lib_forgotten_gems">Forgotten gems</string>
     <string name="verse_device_eq_applied">EQ profile restored for %1$s</string>
+    <!-- Verse v1.1.6 Search robustness & Library integration -->
+    <string name="search_category_library">Library</string>
+    <string name="search_in_your_library">In your library</string>
+    <string name="search_see_all">See all</string>
+    <string name="search_link_detected">%1$s link detected</string>
+    <string name="search_link_resolving">Reading %1$s link…</string>
+    <string name="search_link_play">Play</string>
+    <string name="search_link_search_track">Find in Verse</string>
+    <string name="search_link_tracks_count">%1$d tracks</string>
+    <string name="provider_added_play_next">Playing next</string>
+    <string name="provider_added_queue">Added to queue</string>
     <!-- Verse v1.1.4 Open Hub 2x3 tiles & Verse Signature live studio editor -->
     <string name="verse_hub_tile_settings_sub">App &amp; audio prefs</string>
     <string name="verse_hub_tile_stats_sub">History &amp; top charts</string>

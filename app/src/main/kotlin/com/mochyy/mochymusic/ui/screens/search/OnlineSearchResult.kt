@@ -124,29 +124,29 @@ import com.mochyy.mochymusic.ui.component.RemoteFocus
 private sealed interface SearchCategory {
     val labelRes: Int
     data class Catalog(override val labelRes: Int, val filter: com.mochyy.mochymusic.module.catalog.SearchFilter?) : SearchCategory
-    data object MochyUsers : SearchCategory {
-        override val labelRes: Int = R.string.search_category_users
+    data object Library : SearchCategory {
+        override val labelRes: Int = R.string.search_category_library
     }
 }
 
 private val SearchCategories: List<SearchCategory> = listOf(
     SearchCategory.Catalog(R.string.search_category_all, null),
     SearchCategory.Catalog(R.string.search_category_music, FILTER_SONG),
-    SearchCategory.Catalog(R.string.search_category_artist, FILTER_ARTIST),
-    SearchCategory.MochyUsers,
-    SearchCategory.Catalog(R.string.search_category_video, FILTER_VIDEO),
     SearchCategory.Catalog(R.string.search_category_album, FILTER_ALBUM),
+    SearchCategory.Catalog(R.string.search_category_artist, FILTER_ARTIST),
     SearchCategory.Catalog(R.string.search_category_playlist, FILTER_COMMUNITY_PLAYLIST),
+    SearchCategory.Catalog(R.string.search_category_video, FILTER_VIDEO),
+    SearchCategory.Library,
     SearchCategory.Catalog(R.string.search_category_featured, FILTER_FEATURED_PLAYLIST),
 )
 
 private val ServiceSearchCategories: List<SearchCategory> = listOf(
     SearchCategory.Catalog(R.string.search_category_all, null),
     SearchCategory.Catalog(R.string.search_category_music, FILTER_SONG),
-    SearchCategory.Catalog(R.string.search_category_artist, FILTER_ARTIST),
-    SearchCategory.MochyUsers,
     SearchCategory.Catalog(R.string.search_category_album, FILTER_ALBUM),
+    SearchCategory.Catalog(R.string.search_category_artist, FILTER_ARTIST),
     SearchCategory.Catalog(R.string.search_category_playlist, FILTER_COMMUNITY_PLAYLIST),
+    SearchCategory.Library,
 )
 
 @Composable
@@ -168,7 +168,7 @@ fun OnlineSearchResult(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
     val searchFilter by viewModel.filter.collectAsState()
-    var showingUsers by rememberSaveable(viewModel.query) { mutableStateOf(viewModel.query.trim().startsWith("@")) }
+    var showingLibrary by rememberSaveable(viewModel.query) { mutableStateOf(com.mochyy.mochymusic.utils.OfflineMode.isOn) }
     val web = viewModel.webProvider
     val activeServiceName = web?.second ?: viewModel.activeServiceName
     val catalogAvailable by CatalogBackend.isAvailable.collectAsState()
@@ -176,6 +176,23 @@ fun OnlineSearchResult(
     val serviceResult = viewModel.serviceResult
     val activeCategories = if (activeServiceName != null) ServiceSearchCategories else SearchCategories
     val summaryFailed = viewModel.summaryFailed
+
+    // Local library & offline matches integrated directly into Search results
+    val librarySearchFlow = remember(database, viewModel.query) {
+        val q = viewModel.query.trim()
+        if (q.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList<CatalogItem>() to emptyList<com.mochyy.mochymusic.db.entities.Song>())
+        else kotlinx.coroutines.flow.combine(
+            database.searchSongs(q, 24),
+            database.searchArtists(q, 12),
+            database.searchAlbums(q, 12),
+            database.searchPlaylists(q, 12),
+        ) { songs, artists, albums, playlists ->
+            com.mochyy.mochymusic.ui.screens.library.searchLibrary(q, songs, artists, albums, playlists) to songs
+        }
+    }
+    val libraryBundle by librarySearchFlow.collectAsState(initial = emptyList<CatalogItem>() to emptyList())
+    val libraryMatches = libraryBundle.first
+    val librarySongs = libraryBundle.second
     val itemsPage by remember(searchFilter) {
         derivedStateOf { searchFilter?.value?.let { viewModel.viewStateMap[it] } }
     }
@@ -190,8 +207,6 @@ fun OnlineSearchResult(
     val suggestionViewModel: com.mochyy.mochymusic.viewmodels.OnlineSearchSuggestionViewModel = hiltViewModel()
     val suggestionState = if (searchActive && web == null) suggestionViewModel.viewState.collectAsState().value
         else com.mochyy.mochymusic.viewmodels.SearchSuggestionViewState()
-    val peopleViewModel: com.mochyy.mochymusic.viewmodels.PeopleSearchViewModel = hiltViewModel()
-    val peopleState by peopleViewModel.state.collectAsState()
     val activeListState = rememberLazyListState()
 
     val listState = rememberLazyListState()
@@ -211,24 +226,21 @@ fun OnlineSearchResult(
         { maxOf(collapse.value, searchActiveProgress.value) }
     }
 
-    LaunchedEffect(searchActive, query.text, viewModel.query, web, showingUsers) {
-        peopleViewModel.limit.value = if (searchActive) 5 else 20
-        peopleViewModel.includeSelf.value = !searchActive
-        peopleViewModel.query.value = if (web != null || (!showingUsers && !searchActive)) "" else if (searchActive) query.text else viewModel.query
-        if (searchActive) {
+    LaunchedEffect(searchActive, query.text, web) {
+        if (searchActive && web == null) {
             suggestionViewModel.query.value = query.text
         }
     }
 
-    val selectedIndex = remember(showingUsers, searchFilter, activeCategories) {
-        if (showingUsers) {
-            activeCategories.indexOfFirst { it is SearchCategory.MochyUsers }.coerceAtLeast(0)
+    val selectedIndex = remember(showingLibrary, searchFilter, activeCategories) {
+        if (showingLibrary) {
+            activeCategories.indexOfFirst { it is SearchCategory.Library }.coerceAtLeast(0)
         } else {
             activeCategories.indexOfFirst { it is SearchCategory.Catalog && it.filter?.value == searchFilter?.value }.coerceAtLeast(0)
         }
     }
 
-    LaunchedEffect(searchFilter, showingUsers, viewModel.selectedSource) { listState.scrollToItem(0) }
+    LaunchedEffect(searchFilter, showingLibrary, viewModel.selectedSource) { listState.scrollToItem(0) }
 
     LaunchedEffect(listState, itemsPage) {
         snapshotFlow {
@@ -263,7 +275,7 @@ fun OnlineSearchResult(
                 }
                 if (!pauseSearchHistory) {
                     coroutineScope.launch(Dispatchers.IO) {
-                        database.query { insert(SearchHistory(query = text)) }
+                        database.query { saveSearchHistory(text) }
                     }
                 }
             }
@@ -332,7 +344,7 @@ fun OnlineSearchResult(
             // wide screens show the results two to a row, so the rows aren't mostly empty space
             val columns = if (screenWidthDp >= 600.dp) 2 else 1
             // fresh pill-to-row morph state per category so tapping a category pill smoothly morphs its rows in
-            val revealSeen = remember(showingUsers, searchFilter?.value, viewModel.selectedSource) {
+            val revealSeen = remember(showingLibrary, searchFilter?.value, viewModel.selectedSource) {
                 com.mochyy.mochymusic.ui.component.RevealSeenState()
             }
             val rowsHeight = (if (viewModel.sources.size > 1) 42.dp else 0.dp) + (if (web == null) 42.dp else 0.dp)
@@ -349,53 +361,33 @@ fun OnlineSearchResult(
                     bottom = bottomInset + 24.dp,
                 ),
             ) {
-                if (showingUsers) {
-                    when {
-                        peopleState.loading -> item(key = "users_loading") {
-                            SearchPillLoader()
+                if (showingLibrary) {
+                    if (libraryMatches.isEmpty()) {
+                        item(key = "library_empty") {
+                            SearchStatusMessage(message = stringResource(R.string.search_no_results))
                         }
-                        peopleState.unofficial -> item(key = "users_unofficial") {
-                            SearchStatusMessage(message = stringResource(R.string.socials_unofficial))
-                        }
-                        peopleState.signedOut -> item(key = "users_signed_out") {
-                            SearchStatusMessage(
-                                message = stringResource(R.string.search_users_sign_in),
-                                actionLabel = stringResource(R.string.search_users_sign_in_action),
-                                onAction = { navController.navigate(com.mochyy.mochymusic.ui.screens.social.SocialRoutes.Socials) },
-                            )
-                        }
-                        peopleState.tooShort -> item(key = "users_short") {
-                            SearchStatusMessage(message = stringResource(R.string.search_users_min_chars))
-                        }
-                        peopleState.offline -> item(key = "users_offline") {
-                            SearchStatusMessage(
-                                message = stringResource(R.string.socials_offline),
-                                actionLabel = stringResource(R.string.retry),
-                                onAction = peopleViewModel::retry,
-                            )
-                        }
-                        peopleState.people.isEmpty() -> item(key = "users_empty") {
-                            SearchStatusMessage(message = stringResource(R.string.search_users_empty))
-                        }
-                        else -> {
-                            items(
-                                items = peopleState.people,
-                                key = { "mochy_user_result_${it.id}" },
-                                contentType = { "mochyUser" },
-                            ) { person ->
-                                Column(Modifier.pillMorphIn("user_${person.id}", revealSeen, cascade = true)) {
-                                    com.mochyy.mochymusic.ui.screens.social.PersonRow(
-                                        person = person,
-                                        isMe = peopleState.myId != null && person.id == peopleState.myId,
-                                        onOpen = {
-                                            navController.navigate(com.mochyy.mochymusic.ui.screens.social.SocialRoutes.profile(person.handle))
-                                        },
-                                        onFollow = { peopleViewModel.toggleFollow(person) },
-                                        textColor = SearchColors.Primary,
-                                        softColor = SearchColors.Secondary,
-                                    )
-                                    SearchRule(horizontalPadding = SearchHorizontalPadding)
-                                }
+                    } else {
+                        val chunked = libraryMatches.chunked(columns)
+                        items(
+                            items = chunked,
+                            key = { chunk -> "lib_${columns}_${chunk.first().id}" },
+                            contentType = { "resultRow" },
+                        ) { rowItems ->
+                            Box(Modifier.pillMorphIn("lib_${rowItems.first().id}", revealSeen, cascade = true)) {
+                                ResultRowChunk(
+                                    items = rowItems,
+                                    columns = columns,
+                                    mediaMetadataId = mediaMetadata?.id,
+                                    onItemClick = { clicked ->
+                                        com.mochyy.mochymusic.ui.screens.library.openLibraryItem(
+                                            item = clicked,
+                                            navController = navController,
+                                            playerConnection = playerConnection,
+                                            librarySongs = librarySongs,
+                                        )
+                                    },
+                                    onItemLongClick = onItemLongClick,
+                                )
                             }
                         }
                     }
@@ -404,6 +396,14 @@ fun OnlineSearchResult(
                     if (viewModel.serviceSearching && result == null) {
                         item(key = "service_loading") {
                             SearchPillLoader()
+                        }
+                    } else if (viewModel.serviceFailed && result == null) {
+                        item(key = "service_error") {
+                            SearchStatusMessage(
+                                message = stringResource(R.string.error_unknown),
+                                actionLabel = stringResource(R.string.retry),
+                                onAction = viewModel::retry,
+                            )
                         }
                     } else if (result == null || (result.tracks.isEmpty() && result.artists.isEmpty() && result.albums.isEmpty() && result.playlists.isEmpty())) {
                         item(key = "service_empty") {
@@ -600,7 +600,48 @@ fun OnlineSearchResult(
                 } else if (searchFilter == null) {
 
                     val page = summary
+                    val detectedSource = viewModel.detectedLinkSource
+                    if (detectedSource != null) {
+                        item(key = "detected_link_card") {
+                            DetectedLinkCard(
+                                source = detectedSource,
+                                resolving = viewModel.resolvingLink,
+                                resolved = viewModel.resolvedLink,
+                                onPlayFirst = { track -> viewModel.playResolvedTrack(track, playerConnection) },
+                                onSearchTrack = { track -> submit("${track.title} ${track.artist}".trim()) },
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                    }
                     if (page == null) {
+                        if (libraryMatches.isNotEmpty()) {
+                            item(key = "lib_offline_header") {
+                                SearchSectionHeader(
+                                    title = stringResource(R.string.search_in_your_library),
+                                    ruleAbove = false,
+                                )
+                            }
+                            items(
+                                items = libraryMatches.take(4).chunked(columns),
+                                key = { chunk -> "lib_pre_${columns}_${chunk.first().id}" },
+                            ) { rowItems ->
+                                ResultRowChunk(
+                                    items = rowItems,
+                                    columns = columns,
+                                    mediaMetadataId = mediaMetadata?.id,
+                                    onItemClick = { clicked ->
+                                        com.mochyy.mochymusic.ui.screens.library.openLibraryItem(
+                                            item = clicked,
+                                            navController = navController,
+                                            playerConnection = playerConnection,
+                                            librarySongs = librarySongs,
+                                        )
+                                    },
+                                    onItemLongClick = onItemLongClick,
+                                )
+                            }
+                            item(key = "lib_pre_gap") { Spacer(modifier = Modifier.height(14.dp)) }
+                        }
                         if (summaryFailed) {
                             item(key = "summary_error") {
                                 SearchStatusMessage(
@@ -639,15 +680,15 @@ fun OnlineSearchResult(
                         }
 
                         var renderedSection = false
-                        if (peopleState.people.isNotEmpty()) {
+                        if (libraryMatches.isNotEmpty()) {
                             val ruleAbove = top != null
                             renderedSection = true
-                            item(key = "summary_users_header") {
+                            item(key = "summary_library_header") {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = SearchHorizontalPadding)
-                                        .pillMorphIn("summary_users_header", revealSeen, cascade = true),
+                                        .pillMorphIn("summary_library_header", revealSeen, cascade = true),
                                 ) {
                                     if (ruleAbove) {
                                         Box(
@@ -663,7 +704,7 @@ fun OnlineSearchResult(
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(
-                                            text = stringResource(R.string.search_category_users),
+                                            text = stringResource(R.string.search_in_your_library),
                                             style = MaterialTheme.typography.titleLarge.copy(
                                                 fontSize = 22.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -673,16 +714,16 @@ fun OnlineSearchResult(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        if (peopleState.people.size > 3) {
+                                        if (libraryMatches.size > 3) {
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Text(
-                                                text = stringResource(R.string.search_users_see_all),
+                                                text = stringResource(R.string.search_see_all),
                                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                                                 color = SearchColors.Primary,
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
                                                     .background(SearchColors.Tile)
-                                                    .clickable { showingUsers = true }
+                                                    .clickable { showingLibrary = true }
                                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                             )
                                         }
@@ -691,25 +732,28 @@ fun OnlineSearchResult(
                                 }
                             }
                             items(
-                                items = peopleState.people.take(3),
-                                key = { "summary_user_${it.id}" },
-                                contentType = { "mochyUser" },
-                            ) { person ->
-                                Column(Modifier.pillMorphIn("summary_user_${person.id}", revealSeen, cascade = true)) {
-                                    com.mochyy.mochymusic.ui.screens.social.PersonRow(
-                                        person = person,
-                                        isMe = peopleState.myId != null && person.id == peopleState.myId,
-                                        onOpen = {
-                                            navController.navigate(com.mochyy.mochymusic.ui.screens.social.SocialRoutes.profile(person.handle))
+                                items = libraryMatches.take(3).chunked(columns),
+                                key = { chunk -> "summary_lib_${columns}_${chunk.first().id}" },
+                                contentType = { "resultRow" },
+                            ) { rowItems ->
+                                Box(Modifier.pillMorphIn("summary_lib_${rowItems.first().id}", revealSeen, cascade = true)) {
+                                    ResultRowChunk(
+                                        items = rowItems,
+                                        columns = columns,
+                                        mediaMetadataId = mediaMetadata?.id,
+                                        onItemClick = { clicked ->
+                                            com.mochyy.mochymusic.ui.screens.library.openLibraryItem(
+                                                item = clicked,
+                                                navController = navController,
+                                                playerConnection = playerConnection,
+                                                librarySongs = librarySongs,
+                                            )
                                         },
-                                        onFollow = { peopleViewModel.toggleFollow(person) },
-                                        textColor = SearchColors.Primary,
-                                        softColor = SearchColors.Secondary,
+                                        onItemLongClick = onItemLongClick,
                                     )
-                                    SearchRule(horizontalPadding = SearchHorizontalPadding)
                                 }
                             }
-                            item(key = "summary_users_gap") {
+                            item(key = "summary_library_gap") {
                                 Spacer(modifier = Modifier.height(14.dp))
                             }
                         }
@@ -798,9 +842,9 @@ fun OnlineSearchResult(
 
         val selectCategory: (Int) -> Unit = { index ->
             when (val picked = activeCategories.getOrNull(index)) {
-                is SearchCategory.MochyUsers -> showingUsers = true
+                is SearchCategory.Library -> showingLibrary = true
                 is SearchCategory.Catalog -> {
-                    showingUsers = false
+                    showingLibrary = false
                     viewModel.filter.value = picked.filter
                 }
                 null -> Unit
@@ -858,9 +902,9 @@ fun OnlineSearchResult(
                             },
                             navController = navController,
                             topPadding = searchActiveTopPadding(),
-                            people = peopleState.people,
-                            myId = peopleState.myId,
-                            onToggleFollow = peopleViewModel::toggleFollow,
+                            people = emptyList(),
+                            myId = null,
+                            onToggleFollow = {},
                         )
                     }
                 }
@@ -1618,6 +1662,116 @@ internal fun SearchStatusMessage(
                         .clickable(onClick = onAction)
                         .padding(horizontal = 18.dp, vertical = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetectedLinkCard(
+    source: com.mochyy.mochymusic.importer.LinkSource,
+    resolving: Boolean,
+    resolved: com.mochyy.mochymusic.importer.ParsedImport?,
+    onPlayFirst: (com.mochyy.mochymusic.importer.ImportedTrack) -> Unit,
+    onSearchTrack: (com.mochyy.mochymusic.importer.ImportedTrack) -> Unit,
+) {
+    val firstTrack = remember(resolved) {
+        resolved?.let { it.likedSongs.firstOrNull() ?: it.librarySongs.firstOrNull() ?: it.playlists.values.firstOrNull()?.firstOrNull() }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SearchHorizontalPadding)
+            .clip(RoundedCornerShape(20.dp))
+            .background(SearchColors.TileHigh)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.link),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (resolving) {
+                        stringResource(R.string.search_link_resolving, source.label)
+                    } else if (firstTrack != null) {
+                        firstTrack.title
+                    } else {
+                        stringResource(R.string.search_link_detected, source.label)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = SearchColors.Primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val sub = when {
+                    resolving -> source.label
+                    firstTrack != null && (resolved?.totalSongs ?: 0) > 1 ->
+                        "${firstTrack.artist} · ${stringResource(R.string.search_link_tracks_count, resolved?.totalSongs ?: 0)}"
+                    firstTrack != null -> listOfNotNull(firstTrack.artist.takeIf { it.isNotBlank() }, source.label).joinToString(" · ")
+                    else -> source.label
+                }
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SearchColors.Secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (firstTrack != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable { onPlayFirst(firstTrack) }
+                        .padding(vertical = 9.dp),
+                ) {
+                    Icon(painterResource(R.drawable.play), null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.search_link_play),
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable { onSearchTrack(firstTrack) }
+                        .padding(vertical = 9.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_link_search_track),
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
