@@ -956,9 +956,6 @@ fun OnlineSearchResult(
                             },
                             navController = navController,
                             topPadding = searchActiveTopPadding(),
-                            people = emptyList(),
-                            myId = null,
-                            onToggleFollow = {},
                         )
                     }
                 }

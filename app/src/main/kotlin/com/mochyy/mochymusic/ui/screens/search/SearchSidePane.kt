@@ -168,9 +168,6 @@ fun SearchSidePane(
                 navController = navController,
                 topPadding = top,
                 expandedTop = searchTopBarHeight() - searchActiveTopPadding(),
-                people = emptyList(),
-                myId = null,
-                onToggleFollow = {},
             )
         }
 
