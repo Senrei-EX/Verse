@@ -859,7 +859,7 @@ enum class PlayerStyle(@StringRes val displayNameRes: Int, @StringRes val select
 val PlayerStyleKey = stringPreferencesKey("playerStyle")
 
 // BitChord player skin Studio Editor options
-enum class BitChordCoverMode { FULL_BLEED, ROUNDED_CARD }
+enum class BitChordCoverMode { FULL_BLEED, FULL_BLEED_SQUARE, ROUNDED_CARD }
 enum class BitChordBackdropMode { ARTWORK_MESH, BLURRED_COVER, PURE_BLACK }
 enum class BitChordLyricLines { TWO_LINES, ONE_LINE, OFF }
 enum class BitChordLikeIcon { STAR, HEART }

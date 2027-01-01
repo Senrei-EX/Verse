@@ -18,6 +18,7 @@ class SleepTimer(
     var player: Player,
 ) : Player.Listener {
     private var sleepTimerJob: Job? = null
+    private var fadeBaseVolume: Float? = null
     var triggerTime by mutableLongStateOf(-1L)
         private set
     var totalDurationMillis by mutableLongStateOf(0L)
@@ -117,8 +118,21 @@ class SleepTimer(
 
     private fun scheduleJob(millis: Long) {
         sleepTimerJob = scope.launch {
-            delay(millis)
+            val fadeMs = minOf(10_000L, millis / 2L).coerceAtLeast(0L)
+            delay((millis - fadeMs).coerceAtLeast(0L))
+            if (fadeMs >= 1_000L) {
+                val baseVol = player.volume.takeIf { it > 0.01f } ?: 1f
+                fadeBaseVolume = baseVol
+                val steps = 50
+                val stepDelay = (fadeMs / steps).coerceAtLeast(20L)
+                for (i in 1..steps) {
+                    player.volume = (baseVol * (1f - i.toFloat() / steps)).coerceAtLeast(0f)
+                    delay(stepDelay)
+                }
+            }
             player.pause()
+            fadeBaseVolume?.let { player.volume = it }
+            fadeBaseVolume = null
             clear()
         }
     }
@@ -126,6 +140,8 @@ class SleepTimer(
     private fun cancelJob() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
+        fadeBaseVolume?.let { player.volume = it }
+        fadeBaseVolume = null
     }
 
     fun notifySongTransition() {

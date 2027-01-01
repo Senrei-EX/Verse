@@ -53,11 +53,12 @@ val CoverGlyphColor = Color(0xFFD9D9D9)
 fun PlayingIndicator(
     color: Color,
     modifier: Modifier = Modifier,
+    playing: Boolean = true,
     bars: Int = 5,
     barWidth: Dp = 2.5.dp,
     spacing: Dp = 2.dp,
 ) {
-    val levels = remember(bars) { List(bars) { Animatable(0.3f + 0.4f * Random.nextFloat()) } }
+    val levels = remember(bars) { List(bars) { Animatable(if (playing) 0.3f + 0.4f * Random.nextFloat() else 0.22f) } }
     // holds still while the player covers the app or the bars would bounce forever drawing frames behind it, likewise while the page it's on is opening, closing or sinking behind another since that page is one cached picture then and moving bars made it render again every frame
     val obscured = com.mochyy.mochymusic.LocalAppContentObscured.current
     val navTransition = LocalNavAnimatedContentScope.current?.transition
@@ -68,7 +69,18 @@ fun PlayingIndicator(
         }
     }
 
-    LaunchedEffect(levels) {
+    LaunchedEffect(levels, playing) {
+        if (!playing) {
+            levels.forEach { level ->
+                launch {
+                    level.animateTo(
+                        targetValue = 0.22f,
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    )
+                }
+            }
+            return@LaunchedEffect
+        }
         levels.forEach { level ->
             launch {
                 while (true) {
@@ -176,28 +188,17 @@ fun PlayingIndicatorBox(
                 }
             } else {
                 val side = maxWidth.coerceAtMost(maxHeight)
-                if (playWhenReady()) {
-                    PlayingIndicator(
-                        color = color,
-                        barWidth = 2.dp,
-                        spacing = 1.5.dp,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .height((side * 0.3f).coerceIn(10.dp, 15.dp)),
-                    )
-                } else {
-                    val glyph = (side * 0.26f).coerceIn(10.dp, 14.dp)
-                    Icon(
-                        painter = painterResource(R.drawable.ic_untitled_play),
-                        contentDescription = null,
-                        tint = color,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            // a triangle looks off-centre when it's centred; nudge it right a hair
-                            .offset(x = glyph * 0.08f)
-                            .size(width = glyph * 0.9f, height = glyph),
-                    )
-                }
+                val playing = playWhenReady()
+                PlayingIndicator(
+                    color = color.copy(alpha = if (playing) 1f else 0.72f),
+                    playing = playing,
+                    bars = 3,
+                    barWidth = 2.5.dp,
+                    spacing = 2.dp,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .height((side * 0.30f).coerceIn(10.dp, 15.dp)),
+                )
             }
         }
     }

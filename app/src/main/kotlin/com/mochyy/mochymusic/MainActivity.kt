@@ -1045,9 +1045,6 @@ class MainActivity : ComponentActivity() {
                             navController.navigate("developer_space?person=$personIndex")
                         },
                     )
-                    com.mochyy.mochymusic.ui.screens.donate.DonatePromptScheduler(
-                        enabled = setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup && !showModulePackPrompt,
-                    )
                         SetupWizardContainer(
                             isVisible = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup || showModulePackPrompt,
                             modulePackOnly = showModulePackPrompt && setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup,
@@ -1695,9 +1692,6 @@ class MainActivity : ComponentActivity() {
                     com.mochyy.mochymusic.ui.player.share.song.SongShareHost()
 
                     HomeUpdatePrompt(navController = navController)
-
-                    // monochrome's ask for support, once on a day it played fifteen songs, never over the open player
-                    com.mochyy.mochymusic.ui.screens.settings.modules.MonochromeSupportPrompt(playerOpen = { playerBottomSheetState.progress > 0.2f })
 
                     // holding the id card on the Mochy page opens this, the card flies into it
                     com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetHost(profileSheet)

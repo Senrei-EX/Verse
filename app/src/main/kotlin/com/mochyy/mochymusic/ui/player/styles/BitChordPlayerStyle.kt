@@ -18,6 +18,7 @@ import android.media.AudioManager
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -80,6 +81,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -102,6 +104,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -192,6 +195,7 @@ import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
@@ -911,10 +915,15 @@ internal fun BitChordPlayerStyle(
         rememberArtworkMesh(track.artwork, preview = preview)
     } else null
     val seedColor = LocalArtworkColor.current
-    val artworkTint = remember(seedColor, backdropMode) {
+    val targetArtworkTint = remember(seedColor, backdropMode) {
         if (backdropMode == BitChordBackdropMode.PURE_BLACK) Color.White
         else lerpColor(Color.White, seedColor, 0.34f).copy(alpha = 1f)
     }
+    val artworkTint by animateColorAsState(
+        targetValue = targetArtworkTint,
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        label = "bcArtworkTint",
+    )
     val playingMeta by remember(connection) {
         connection?.mediaMetadata ?: MutableStateFlow<com.mochyy.mochymusic.models.MediaMetadata?>(null)
     }.collectAsState()
@@ -951,7 +960,7 @@ internal fun BitChordPlayerStyle(
         if (e != null) context.getString(R.string.verse_ab_loop_active, makeTimeString(s), makeTimeString(e))
         else context.getString(R.string.verse_ab_loop_point_a, makeTimeString(s))
     }
-    val fallbackColor = remember(seedColor, backdropMode) {
+    val targetFallbackColor = remember(seedColor, backdropMode) {
         if (backdropMode == BitChordBackdropMode.PURE_BLACK) return@remember Color.Black
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(seedColor.toArgb(), hsl)
@@ -962,6 +971,11 @@ internal fun BitChordPlayerStyle(
             Color(ColorUtils.HSLToColor(hsl))
         }
     }
+    val fallbackColor by animateColorAsState(
+        targetValue = targetFallbackColor,
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        label = "bcFallbackColor",
+    )
 
     val titleText = track.title.ifBlank { if (preview) "Now Playing" else "" }
     val artistText = track.artist.ifBlank { if (preview) "Artist" else "" }
@@ -1091,7 +1105,7 @@ internal fun BitChordPlayerStyle(
                 }
                 Row(modifier = Modifier.fillMaxSize()) {
                     // Left half: full-bleed dissolving cover OR floating rounded card
-                    if (coverMode == BitChordCoverMode.FULL_BLEED) {
+                    if (coverMode != BitChordCoverMode.ROUNDED_CARD) {
                         Box(
                             modifier = Modifier
                                 .weight(0.46f)
@@ -1348,9 +1362,15 @@ internal fun BitChordPlayerStyle(
                     }
                 }
             } else {
-                // Portrait: BitChord's authentic full-bleed dissolving cover OR floating rounded card
+                // Portrait: BitChord's authentic full-bleed dissolving cover, Full-Bleed Square (1:1), OR floating rounded card
+                val isFullBleed = coverMode == BitChordCoverMode.FULL_BLEED || coverMode == BitChordCoverMode.FULL_BLEED_SQUARE
+                val isSquareBleed = coverMode == BitChordCoverMode.FULL_BLEED_SQUARE
+                val heroFadeFraction = if (isSquareBleed) 0.18f else HERO_FADE_FRACTION
+                val portraitHeroMelts = remember(heroFadeFraction) { (1f - heroFadeFraction)..1f }
                 val heroHeight = if (compact) {
                     maxHeight * 0.50f
+                } else if (isSquareBleed) {
+                    maxWidth.coerceAtMost(maxHeight * 0.54f)
                 } else if (showVolumeBar) {
                     (maxHeight * 0.52f).coerceIn(maxWidth * 0.72f, maxWidth * 1.15f)
                 } else {
@@ -1362,7 +1382,7 @@ internal fun BitChordPlayerStyle(
                     mode = backdropMode,
                     mesh = mesh,
                     artworkUrl = track.artwork,
-                    seamDp = if (coverMode == BitChordCoverMode.FULL_BLEED) heroHeight else 0.dp,
+                    seamDp = if (isFullBleed) heroHeight else 0.dp,
                     fallbackColor = fallbackColor,
                     preview = preview,
                 )
@@ -1371,17 +1391,23 @@ internal fun BitChordPlayerStyle(
                 }
 
                 // Layer 1: Cover artwork
-                if (coverMode == BitChordCoverMode.FULL_BLEED) {
+                if (isFullBleed) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(heroHeight)
                             .align(Alignment.TopCenter)
-                            .playerCoverEnd(morphPages, coverFlyLayer, corner = 0f, melts = heroMelts, squareUrl = track.artwork)
+                            .playerCoverEnd(
+                                morphPages,
+                                coverFlyLayer,
+                                corner = 0f,
+                                melts = portraitHeroMelts,
+                                squareUrl = if (isSquareBleed) null else track.artwork,
+                            )
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
-                                val fadeStart = size.height * (1f - HERO_FADE_FRACTION)
+                                val fadeStart = size.height * (1f - heroFadeFraction)
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         colorStops = SmoothstepFadeStops,
@@ -2538,8 +2564,19 @@ private fun BitChordScrubberSection(
                 .fillMaxWidth()
                 .offset(y = if (compact) (-2).dp else -SCRUBBER_LABEL_LIFT),
         ) {
+            val timeScale by animateFloatAsState(
+                targetValue = if (dragging) 1.07f else 1f,
+                animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+                label = "bcTimePop",
+            )
+            val timeAlpha by animateFloatAsState(
+                targetValue = if (dragging) 1f else 0.55f,
+                animationSpec = tween(160),
+                label = "bcTimeAlpha",
+            )
+            val timeColor = if (chrome) SoftenedChromeInk.copy(alpha = timeAlpha.coerceAtLeast(0.55f)) else Color.White.copy(alpha = timeAlpha)
             val timeStyle = TextStyle(
-                color = labelColor,
+                color = timeColor,
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = if (compact) 6.5.sp else 12.sp,
@@ -2551,11 +2588,25 @@ private fun BitChordScrubberSection(
                     .vibrantChrome(chrome),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(text = makeTimeString(shownMs), style = timeStyle, maxLines = 1)
+                Text(
+                    text = makeTimeString(shownMs),
+                    style = timeStyle,
+                    maxLines = 1,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = timeScale
+                        scaleY = timeScale
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    },
+                )
                 Text(
                     text = if (showTotalDuration) makeTimeString(safeDuration) else "-${makeTimeString((safeDuration - shownMs).coerceAtLeast(0L))}",
                     style = timeStyle,
                     maxLines = 1,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = timeScale
+                        scaleY = timeScale
+                        transformOrigin = TransformOrigin(1f, 0.5f)
+                    },
                 )
             }
             if (!badgeText.isNullOrBlank()) {
@@ -2615,6 +2666,12 @@ private fun BitChordThinSlider(
     onDragEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var overscroll by remember { mutableFloatStateOf(0f) }
+    val stretch by animateFloatAsState(
+        targetValue = overscroll,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 420f),
+        label = "bcSliderStretch",
+    )
     val barHeight by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
         animationSpec = spring(
@@ -2633,6 +2690,7 @@ private fun BitChordThinSlider(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startFrac = (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         onDragStart(startFrac)
+                        overscroll = 0f
                         down.consume()
 
                         while (true) {
@@ -2643,11 +2701,17 @@ private fun BitChordThinSlider(
                                 break
                             }
                             if (pointer.positionChanged()) {
-                                val frac = (pointer.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                onDrag(frac)
+                                val rawFrac = pointer.position.x / size.width.coerceAtLeast(1)
+                                overscroll = when {
+                                    rawFrac < 0f -> rawFrac.coerceAtLeast(-0.18f)
+                                    rawFrac > 1f -> (rawFrac - 1f).coerceAtMost(0.18f)
+                                    else -> 0f
+                                }
+                                onDrag(rawFrac.coerceIn(0f, 1f))
                                 pointer.consume()
                             }
                         }
+                        overscroll = 0f
                         onDragEnd()
                     }
                 } else Modifier
@@ -2658,6 +2722,11 @@ private fun BitChordThinSlider(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
+                .graphicsLayer {
+                    scaleX = 1f + abs(stretch) * 0.18f
+                    translationX = stretch * 14.dp.toPx()
+                    transformOrigin = TransformOrigin(if (stretch < 0f) 0f else 1f, 0.5f)
+                }
                 .vibrantChrome(vibrant),
         ) {
             val radius = CornerRadius(size.height / 2f)
@@ -2759,6 +2828,7 @@ private fun BitChordTransportRow(
                     icon = BitChordGlyphs.QueueShuffle,
                     active = shuffleOn,
                     accentColor = accentColor,
+                    bounceOnToggle = true,
                     interactive = !preview,
                     onClick = onToggleShuffle,
                 )
@@ -2769,6 +2839,7 @@ private fun BitChordTransportRow(
                 touchSize = skipTouch,
                 circleDiameter = circleDiameter,
                 heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+                kickDir = -1f,
                 interactive = !preview,
                 onHoldStart = onPreviousHoldStart,
                 onHoldEnd = onHoldEnd,
@@ -2837,6 +2908,7 @@ private fun BitChordTransportRow(
                 touchSize = skipTouch,
                 circleDiameter = circleDiameter,
                 heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+                kickDir = 1f,
                 interactive = !preview,
                 onHoldStart = onNextHoldStart,
                 onHoldEnd = onHoldEnd,
@@ -2850,6 +2922,7 @@ private fun BitChordTransportRow(
                     icon = if (repeatMode == Player.REPEAT_MODE_ONE) BitChordGlyphs.QueueRepeatOne else BitChordGlyphs.QueueRepeat,
                     active = repeatMode != Player.REPEAT_MODE_OFF,
                     accentColor = accentColor,
+                    rotateOnChange = true,
                     interactive = !preview,
                     onClick = onToggleRepeat,
                 )
@@ -2886,12 +2959,22 @@ private fun BitChordModeButton(
     icon: ImageVector,
     active: Boolean,
     accentColor: Color = Color.White,
+    rotateOnChange: Boolean = false,
+    bounceOnToggle: Boolean = false,
     interactive: Boolean,
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    var spinSteps by remember { mutableIntStateOf(0) }
+    val popScale = remember { Animatable(1f) }
+    val spinDeg by animateFloatAsState(
+        targetValue = spinSteps * 180f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+        label = "bcModeSpin",
+    )
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.86f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 420f),
@@ -2907,6 +2990,11 @@ private fun BitChordModeButton(
                     indication = null,
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (rotateOnChange) spinSteps++
+                    if (bounceOnToggle) scope.launch {
+                        popScale.snapTo(1.16f)
+                        popScale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f))
+                    }
                     onClick()
                 } else Modifier
             ),
@@ -2916,15 +3004,18 @@ private fun BitChordModeButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scale * popScale.value
+                scaleX = s
+                scaleY = s
             },
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (active) Color.White else Color.White.copy(alpha = 0.45f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { if (rotateOnChange) rotationZ = spinDeg },
             )
             if (active) {
                 Spacer(Modifier.height(3.dp))
@@ -2948,11 +3039,14 @@ private fun BitChordTransportButton(
     touchSize: Dp,
     circleDiameter: Dp,
     heightScale: Float,
+    kickDir: Float = 0f,
     interactive: Boolean,
     onHoldStart: (() -> Unit)? = null,
     onHoldEnd: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val kickX = remember { Animatable(0f) }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -2970,7 +3064,13 @@ private fun BitChordTransportButton(
             .size(touchSize)
             .tapOrHold(
                 enabled = interactive,
-                onTap = onClick,
+                onTap = {
+                    if (kickDir != 0f) scope.launch {
+                        kickX.snapTo(kickDir * 4.5f)
+                        kickX.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 700f))
+                    }
+                    onClick()
+                },
                 onHoldStart = onHoldStart,
                 onHoldEnd = onHoldEnd,
                 interactionSource = interaction,
@@ -2994,6 +3094,7 @@ private fun BitChordTransportButton(
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale * heightScale
+                    translationX = kickX.value.dp.toPx()
                 },
         )
     }

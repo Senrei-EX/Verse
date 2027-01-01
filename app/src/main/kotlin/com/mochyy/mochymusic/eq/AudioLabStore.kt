@@ -168,6 +168,7 @@ class AudioLabStore @Inject constructor(
     val mixer: MixerStore,
 ) {
     private val prefs = context.getSharedPreferences("audio_lab", Context.MODE_PRIVATE)
+    private var activeDeviceKey: String = "speaker"
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -300,6 +301,22 @@ class AudioLabStore @Inject constructor(
         pushFx()
         saveIntoFxPreset()
         scheduleSave()
+    }
+
+    fun onOutputDeviceChanged(deviceKey: String): Boolean {
+        val nextKey = deviceKey.trim().lowercase().ifBlank { "speaker" }
+        if (nextKey == activeDeviceKey) return false
+        prefs.edit {
+            putString("device_eq_$activeDeviceKey", json.encodeToString(EqSettings.serializer(), _eq.value))
+        }
+        activeDeviceKey = nextKey
+        val savedRaw = prefs.getString("device_eq_$nextKey", null) ?: return false
+        val saved = runCatching { json.decodeFromString(EqSettings.serializer(), savedRaw) }.getOrNull() ?: return false
+        if (saved == _eq.value) return false
+        _eq.value = saved
+        pushEq()
+        scheduleSave()
+        return true
     }
 
     fun updateEq(transform: (EqSettings) -> EqSettings) {
@@ -474,6 +491,7 @@ class AudioLabStore @Inject constructor(
             delay(400)
             prefs.edit {
                 putString("eq", json.encodeToString(EqSettings.serializer(), _eq.value))
+                putString("device_eq_$activeDeviceKey", json.encodeToString(EqSettings.serializer(), _eq.value))
                 putString("reverb", json.encodeToString(ReverbSettings.serializer(), _reverb.value))
                 putString("loudness", json.encodeToString(LoudnessSettings.serializer(), _loudness.value))
                 putString("spatial", json.encodeToString(SpatialSettings.serializer(), _spatial.value))

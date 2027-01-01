@@ -395,4 +395,12 @@
     <string name="verse_output_equalizer">Equalizer</string>
     <string name="verse_output_speed">Speed</string>
     <string name="verse_profile_stats">Stats</string>
+    <!-- Verse v1.1.3 features -->
+    <string name="ps_bitchord_cover_fullbleed_square">Full-Bleed Square (1:1)</string>
+    <string name="ps_bitchord_cover_fullbleed_square_desc">Full-width edge-to-edge 1:1 album cover with zero side cropping and a gentle bottom melt</string>
+    <string name="verse_long_track_resumed">Resumed from %1$s</string>
+    <string name="verse_lyrics_sync_live">Sync</string>
+    <string name="verse_lyrics_sync_reset">Reset</string>
+    <string name="verse_lib_forgotten_gems">Forgotten gems</string>
+    <string name="verse_device_eq_applied">EQ profile restored for %1$s</string>
 </resources>

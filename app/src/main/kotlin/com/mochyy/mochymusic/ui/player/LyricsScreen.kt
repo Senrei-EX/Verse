@@ -536,6 +536,9 @@ fun LyricsScreen(
         )
     }
 
+    // Live non-modal lyrics offset fine-tuner (-0.2s / +0.2s)
+    var showLiveSync by remember { mutableStateOf(false) }
+    val songIdForSync = mediaMetadata?.id
     // holding a line opens a compact glass action bar (Copy / Copy + translation / Share card)
     var heldLineAction by remember { mutableStateOf<HeldLyricLineAction?>(null) }
     val ctxForCopy = LocalContext.current
@@ -592,9 +595,22 @@ fun LyricsScreen(
                     .clickable { if (immersive) immersive = false else onClose() }
             )
 
-            Spacer(modifier = Modifier.width(18.dp))
+            Spacer(modifier = Modifier.weight(1f))
 
-            // no menu button up here, on the lyrics page the options button takes the chevron's slot next to the seek bar within reach of the thumb
+            if (!unsynced && songIdForSync != null) {
+                androidx.compose.material3.Text(
+                    text = stringResource(R.string.verse_lyrics_sync_live),
+                    color = if (showLiveSync) Color.Black else Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = (1f - immersion.value).coerceIn(0f, 1f) }
+                        .clip(CircleShape)
+                        .background(if (showLiveSync) Color.White else Color.White.copy(alpha = 0.14f))
+                        .clickable { showLiveSync = !showLiveSync }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
         }
 
         val listPadding = remember { LyricsListPadding() }
@@ -874,6 +890,83 @@ fun LyricsScreen(
     }
 
     val activeHeld = heldLineAction
+    if (showLiveSync && !unsynced && songIdForSync != null && activeHeld == null) {
+        val currentOff = lyricsOffsetMs.value
+        val formattedOff = String.format(java.util.Locale.US, "%+.1fs", currentOff / 1000f)
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .padding(bottom = (controls?.height() ?: contentBottomInset) + 12.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xE0141418))
+                    .border(
+                        width = 0.75.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f)),
+                        ),
+                        shape = CircleShape,
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = "-0.2s",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable {
+                            val next = (currentOff - 200).coerceIn(-10_000, 10_000)
+                            playerConnection.database.query { updateLyricsOffset(songIdForSync, next) }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+                Text(
+                    text = formattedOff,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                Text(
+                    text = "+0.2s",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable {
+                            val next = (currentOff + 200).coerceIn(-10_000, 10_000)
+                            playerConnection.database.query { updateLyricsOffset(songIdForSync, next) }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+                if (currentOff != 0) {
+                    Text(
+                        text = stringResource(R.string.verse_lyrics_sync_reset),
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 12.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                playerConnection.database.query { updateLyricsOffset(songIdForSync, 0) }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
+    }
+
     if (activeHeld != null) {
         Box(
             modifier = Modifier

@@ -32,9 +32,9 @@ import com.mochyy.mochymusic.constants.DisableBlurKey
 import com.mochyy.mochymusic.constants.ElementBlurKey
 import com.mochyy.mochymusic.utils.rememberPreference
 
-private const val CoverZoom = 0.22f
+private const val CoverZoom = 0.16f
 private const val CoverZoomFrom = 0.35f
-private const val CoverSoftBy = 0.55f
+private const val CoverSoftBy = 0.62f
 private const val CoverFadeFrom = 0.2f
 private const val CoverFadeTo = 0.85f
 private const val CoverDim = 0.22f

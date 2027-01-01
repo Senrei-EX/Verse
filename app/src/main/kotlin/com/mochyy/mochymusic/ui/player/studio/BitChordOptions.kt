@@ -182,12 +182,14 @@ internal fun ColumnScope.BitChordOptions() {
 private val BitChordCoverMode.titleRes: Int
     get() = when (this) {
         BitChordCoverMode.FULL_BLEED -> R.string.ps_bitchord_cover_fullbleed
+        BitChordCoverMode.FULL_BLEED_SQUARE -> R.string.ps_bitchord_cover_fullbleed_square
         BitChordCoverMode.ROUNDED_CARD -> R.string.ps_bitchord_cover_card
     }
 
 private val BitChordCoverMode.descRes: Int
     get() = when (this) {
         BitChordCoverMode.FULL_BLEED -> R.string.ps_bitchord_cover_fullbleed_desc
+        BitChordCoverMode.FULL_BLEED_SQUARE -> R.string.ps_bitchord_cover_fullbleed_square_desc
         BitChordCoverMode.ROUNDED_CARD -> R.string.ps_bitchord_cover_card_desc
     }
 

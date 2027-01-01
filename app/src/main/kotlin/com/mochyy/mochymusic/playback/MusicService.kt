@@ -578,12 +578,31 @@ class MusicService :
         audioOutputs.select(deviceId)
     }
 
+    private val longTrackPrefs by lazy { getSharedPreferences("verse_long_track_pos", Context.MODE_PRIVATE) }
+    private var lastResumedLongTrackId: String? = null
+
+    private fun saveLongTrackPosition(mediaId: String?, posMs: Long, durationMs: Long) {
+        if (mediaId == null || durationMs < 15 * 60_000L) return
+        when {
+            posMs in 15_000L..(durationMs - 15_000L) -> longTrackPrefs.edit().putLong(mediaId, posMs).apply()
+            posMs >= durationMs - 15_000L -> longTrackPrefs.edit().remove(mediaId).apply()
+        }
+    }
+
     // every player follows the picked output: crossmix and crossfade make new ones, which used to fall back to the default
     private fun applyOutputRoute(device: AudioDeviceInfo?) {
         playerCrossmixProcessors.keys.forEach { (it as? ExoPlayer)?.setPreferredAudioDevice(device) }
         if (::player.isInitialized) player.setPreferredAudioDevice(device)
         secondaryPlayer?.setPreferredAudioDevice(device)
         fadingPlayer?.setPreferredAudioDevice(device)
+        val key = device?.let { "${it.type}:${it.productName?.toString().orEmpty()}" } ?: "speaker"
+        val label = device?.productName?.toString()?.takeIf { it.isNotBlank() }
+        if (audioLab.onOutputDeviceChanged(key) && label != null) {
+            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                getString(R.string.verse_device_eq_applied, label),
+                iconRes = R.drawable.equalizer,
+            )
+        }
     }
 
     lateinit var sleepTimer: SleepTimer
@@ -3924,7 +3943,21 @@ class MusicService :
                 com.mochyy.mochymusic.utils.PlaybackLogManager.log(com.mochyy.mochymusic.utils.PlaybackLogLevel.INFO, "Ready to play in $tookMs ms", player.currentMediaItem?.mediaId)
             }
             scheduleCrossfade()
-            player.currentMediaItem?.mediaId?.let { maybeStartQualityUpgrade(it) }
+            player.currentMediaItem?.mediaId?.let { mediaId ->
+                val dur = player.duration
+                if (dur >= 15 * 60_000L && mediaId != lastResumedLongTrackId && player.currentPosition < 3_000L) {
+                    val saved = longTrackPrefs.getLong(mediaId, -1L)
+                    if (saved in 15_000L..(dur - 15_000L)) {
+                        lastResumedLongTrackId = mediaId
+                        player.seekTo(saved)
+                        com.mochyy.mochymusic.ui.component.TopToaster.show(
+                            getString(R.string.verse_long_track_resumed, com.mochyy.mochymusic.utils.makeTimeString(saved)),
+                            iconRes = R.drawable.history,
+                        )
+                    }
+                }
+                maybeStartQualityUpgrade(mediaId)
+            }
         }
 
         if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
@@ -3936,6 +3969,9 @@ class MusicService :
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         if (playWhenReady) playerCard.played()
+        if (!playWhenReady && playerInitialized.value) {
+            saveLongTrackPosition(player.currentMediaItem?.mediaId, player.currentPosition, player.duration)
+        }
 
         if (playWhenReady && castConnectionHandler?.isCasting?.value == true) {
             player.pause()
@@ -5545,6 +5581,9 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        if (playerInitialized.value) {
+            saveLongTrackPosition(player.currentMediaItem?.mediaId, player.currentPosition, player.duration)
+        }
         runCatching {
             dagger.hilt.android.EntryPointAccessors
                 .fromApplication(applicationContext, com.mochyy.mochymusic.di.SocialsEntryPoint::class.java)

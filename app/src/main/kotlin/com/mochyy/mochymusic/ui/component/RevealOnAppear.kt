@@ -45,14 +45,14 @@ import kotlin.math.min
 private val RevealEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private const val BonesFadeOutMs = 280
 private const val RevealGapMs = 120
-private const val RevealFadeInMs = 520
-private val RevealSlideDistance = 20.dp
+private const val RevealFadeInMs = 340
+private val RevealSlideDistance = 12.dp
 private const val BonesWaveMs = 2000
 
 // reveals that start together (a whole page of rows landing at once) go one after another
 private const val BurstWindowMs = 120L
-private const val BurstStepMs = 60
-private const val BurstMaxSteps = 6
+private const val BurstStepMs = 24
+private const val BurstMaxSteps = 10
 
 /** colour of a loading bone, before the wave modulates it (no grey under a look theme) */
 val BoneColor: Color get() = com.mochyy.mochymusic.ui.theme.LookTheme.placeholderFill(Color(0xFFD9D9D9).copy(alpha = 0.22f))

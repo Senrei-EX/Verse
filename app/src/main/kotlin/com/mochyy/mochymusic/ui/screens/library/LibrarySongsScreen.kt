@@ -2,7 +2,19 @@
 
 package com.mochyy.mochymusic.ui.screens.library
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -92,12 +104,21 @@ private object LibrarySongsLayoutCache {
     }
 }
 
-private fun songLayout(songs: List<Song>, query: String, sort: PlaylistSongSortType, descending: Boolean): SongLayout {
+private fun songLayout(songs: List<Song>, query: String, sort: PlaylistSongSortType, descending: Boolean, forgottenOnly: Boolean = false): SongLayout {
     val q = query.trim()
-    val visible = if (q.isEmpty()) {
-        songs
+    val cutoff = java.time.LocalDateTime.now().minusDays(30)
+    val base = if (forgottenOnly) {
+        songs.filter { s ->
+            s.song.totalPlayTime < 60_000L ||
+                (s.song.inLibrary?.isBefore(cutoff) == true && s.song.totalPlayTime <= s.song.duration.coerceAtLeast(1) * 1_000L)
+        }.sortedWith(compareBy<Song>({ it.song.totalPlayTime }, { it.song.inLibrary }))
     } else {
-        songs.filter { song -> song.matchesMetadata(q) }
+        songs
+    }
+    val visible = if (q.isEmpty()) {
+        base
+    } else {
+        base.filter { song -> song.matchesMetadata(q) }
     }
     var totalSeconds = 0
     var coverUrl: String? = null
@@ -171,9 +192,12 @@ fun LibrarySongsScreen(
     // start from cached layout when unchanged so opening all songs paints rows on frame zero
     var sort by rememberSaveable { mutableStateOf(PlaylistSongSortType.NAME) }
     var descending by rememberSaveable { mutableStateOf(false) }
-    val initialLayout = remember(songs, query.text, sort, descending) { LibrarySongsLayoutCache.get(songs, query.text, sort, descending) }
-    val layout by produceState<SongLayout?>(initialLayout, songs, query.text, sort, descending) {
-        val hit = LibrarySongsLayoutCache.get(songs, query.text, sort, descending)
+    var forgottenOnly by rememberSaveable { mutableStateOf(false) }
+    val initialLayout = remember(songs, query.text, sort, descending, forgottenOnly) {
+        if (forgottenOnly) null else LibrarySongsLayoutCache.get(songs, query.text, sort, descending)
+    }
+    val layout by produceState<SongLayout?>(initialLayout, songs, query.text, sort, descending, forgottenOnly) {
+        val hit = if (forgottenOnly) null else LibrarySongsLayoutCache.get(songs, query.text, sort, descending)
         if (hit != null) {
             value = hit
         } else {
@@ -181,8 +205,9 @@ fun LibrarySongsScreen(
             val text = query.text
             val order = sort
             val reversed = descending
-            val built = withContext(Dispatchers.Default) { songLayout(input, text, order, reversed) }
-            LibrarySongsLayoutCache.put(input, text, order, reversed, built)
+            val onlyForgotten = forgottenOnly
+            val built = withContext(Dispatchers.Default) { songLayout(input, text, order, reversed, onlyForgotten) }
+            if (!onlyForgotten) LibrarySongsLayoutCache.put(input, text, order, reversed, built)
             value = built
         }
     }
@@ -222,14 +247,31 @@ fun LibrarySongsScreen(
         onQueryChange = { query = it },
         searchPlaceholder = stringResource(R.string.lib_songs_search),
         sortControl = {
-            PlaylistSortControl(
-                current = sort,
-                descending = descending,
-                options = PlaylistSongSortType.entries.filterNot { it == PlaylistSongSortType.CUSTOM },
-                label = { stringResource(playlistSortLabel(it)) },
-                onSelect = { sort = it },
-                onToggleDirection = { descending = !descending },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PlaylistSortControl(
+                    current = sort,
+                    descending = descending,
+                    options = PlaylistSongSortType.entries.filterNot { it == PlaylistSongSortType.CUSTOM },
+                    label = { stringResource(playlistSortLabel(it)) },
+                    onSelect = { sort = it },
+                    onToggleDirection = { descending = !descending },
+                )
+                Text(
+                    text = stringResource(R.string.verse_lib_forgotten_gems),
+                    color = if (forgottenOnly) Color.Black else Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (forgottenOnly) Color.White else Color.White.copy(alpha = 0.14f))
+                        .clickable { forgottenOnly = !forgottenOnly }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         },
         onBackClick = { navController.navigateUp() },
         onBackLongClick = { navController.backToMain() },

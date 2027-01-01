@@ -35,7 +35,9 @@ import com.mochyy.mochymusic.playback.StreamFacts
 import com.mochyy.mochymusic.ui.player.StreamFormatBadge
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -90,6 +92,16 @@ fun OnDeviceMarks(songId: String?, modifier: Modifier = Modifier, iconSize: Dp =
     }
 }
 
+@Composable
+private fun rememberSongLiked(songId: String?): Boolean {
+    if (songId == null) return false
+    val database = LocalDatabase.current
+    val liked by remember(database, songId) {
+        database.song(songId).map { it?.song?.liked == true }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    return liked
+}
+
 // a song's title with its on-device marks small right after it; a long title is cut short so the marks always show
 @Composable
 fun TitleWithMarks(
@@ -99,6 +111,7 @@ fun TitleWithMarks(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val isLiked = rememberSongLiked(songId)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         Text(
             text = text,
@@ -108,6 +121,16 @@ fun TitleWithMarks(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
+        if (isLiked) {
+            Icon(
+                painter = painterResource(R.drawable.favorite),
+                contentDescription = null,
+                tint = Color(0xFFFF375F).copy(alpha = 0.85f),
+                modifier = Modifier
+                    .padding(start = 5.dp)
+                    .size(11.dp),
+            )
+        }
         OnDeviceMarks(songId, iconSize = 14.dp, badgeHeight = 13.dp, modifier = Modifier.padding(start = 6.dp))
     }
 }
