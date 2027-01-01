@@ -939,7 +939,7 @@ fun LyricsScreen(
                     text = "+0.2s",
                     color = Color.White,
                     fontSize = 12.sp,
-                    fontWeight = androidx.compose.ui.text.FontWeight.SemiBold,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.14f))
