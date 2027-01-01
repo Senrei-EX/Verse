@@ -33,7 +33,6 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. All `
 - Expanded **BitChord addon link compatibility** (`bitchord://` & query token support, default safe HTTPS CDN access for legacy addons, direct audio/FLAC proxy detection, tolerant JSON parsing, and header forwarding).
 
 ## [v1.1.3] — Abstergo
-- Removed all donation and Monochrome support nag popups.
 - Added **Full-Bleed Square (1:1)** cover mode with zero side cropping.
 - Added Sleep Timer 10s gentle fade-out, Per-Device EQ persistence, live lyrics offset fine-tuner, auto-resume for tracks >15 min, micro liked mark, *Forgotten gems* filter chip, and 120Hz micro-animations.
 
