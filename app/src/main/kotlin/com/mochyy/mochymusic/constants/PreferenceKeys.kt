@@ -1547,8 +1547,8 @@ val MotionCurvesKey = stringPreferencesKey("motionCurves")
 val AppRoundingKey = floatPreferencesKey("appRounding")
 // the phone's status bar over the open player, off hides it on every player style, the ipod too
 val PlayerStatusBarKey = booleanPreferencesKey("playerStatusBar")
-// out of the box the open player runs to the top of the screen with the status bar hidden
-const val PlayerStatusBarDefault = false
+// out of the box the open player keeps the system status bar visible for quick notification & navigation access
+const val PlayerStatusBarDefault = true
 // the phone's navigation bar under the open player, off hides it like the player always has
 val PlayerNavBarKey = booleanPreferencesKey("playerNavBar")
 const val PlayerNavBarDefault = false

@@ -2,6 +2,13 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. All `1.x` releases carry codename **Abstergo**.
 
+## [v1.2.2] — Abstergo
+
+### Verse Signature Player
+- **Cleaner bottom edge**: removed the bottom-center swipe-up chevron/hint overlay (the swipe-up gesture itself remains active).
+- **Balanced vertical proportions**: tightened top cover spacing (`insets.top + 22dp`) in Rounded Card mode when the drag handle is hidden, refined bottom padding (`insets.bottom + 10dp`), and balanced `14dp` spacing above and below the 5-button transport row.
+- **Status bar visible by default**: enabled **Top bar** (Android status bar) by default on the open player (`PlayerStatusBarDefault = true`).
+
 ## [v1.2.1] — Abstergo
 
 ### Performance

@@ -165,8 +165,6 @@ import com.mochyy.mochymusic.constants.BitChordShowOutputNameKey
 import com.mochyy.mochymusic.constants.BitChordShowQualityBadgeKey
 import com.mochyy.mochymusic.constants.BitChordShowTotalDurationKey
 import com.mochyy.mochymusic.constants.BitChordShowVolumeBarKey
-import com.mochyy.mochymusic.constants.BitChordSwipeUpAction
-import com.mochyy.mochymusic.constants.BitChordSwipeUpActionKey
 import com.mochyy.mochymusic.constants.BitChordVibrantChromeKey
 import com.mochyy.mochymusic.constants.CanvasThumbnailAnimationKey
 import com.mochyy.mochymusic.constants.CanvasWifiOnlyKey
@@ -895,6 +893,10 @@ internal fun BitChordPlayerStyle(
     }
 
     val coverMode by rememberEnumPreference(BitChordCoverModeKey, BitChordCoverMode.FULL_BLEED)
+    val handleStyle by rememberEnumPreference(
+        com.mochyy.mochymusic.constants.BitChordHandleStyleKey,
+        com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN,
+    )
     val backdropMode by rememberEnumPreference(BitChordBackdropModeKey, BitChordBackdropMode.ARTWORK_MESH)
     val lyricLinesMode by rememberEnumPreference(BitChordLyricLinesKey, BitChordLyricLines.TWO_LINES)
     val likeIconStyle by rememberEnumPreference(BitChordLikeIconKey, BitChordLikeIcon.STAR)
@@ -903,13 +905,11 @@ internal fun BitChordPlayerStyle(
     val showQualityBadge by rememberPreference(BitChordShowQualityBadgeKey, defaultValue = true)
     val showOutputName by rememberPreference(BitChordShowOutputNameKey, defaultValue = true)
     val showTotalDuration by rememberPreference(BitChordShowTotalDurationKey, defaultValue = false)
-    val swipeUpAction by rememberEnumPreference(BitChordSwipeUpActionKey, BitChordSwipeUpAction.LYRICS)
     val doubleTapAction by rememberEnumPreference(BitChordDoubleTapActionKey, BitChordDoubleTapAction.LIKE)
     val holdSpeed = remember(connection) { connection?.let { HoldSpeed { it.player } } }
     DisposableEffect(holdSpeed) { onDispose { holdSpeed?.end() } }
     var holdSpeedLabel by remember { mutableStateOf<String?>(null) }
     var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
-    val swipeUpProgress = LocalBitChordSwipeUpProgress.current
 
     val mesh = if (backdropMode == BitChordBackdropMode.ARTWORK_MESH) {
         rememberArtworkMesh(track.artwork, preview = preview)
@@ -1463,7 +1463,7 @@ internal fun BitChordPlayerStyle(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                top = if (compact) 14.dp else insets.top + 44.dp,
+                                top = if (compact) 14.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 22.dp else insets.top + 44.dp,
                                 start = if (compact) 14.dp else PLAYER_GUTTER,
                                 end = if (compact) 14.dp else PLAYER_GUTTER,
                             )
@@ -1503,7 +1503,7 @@ internal fun BitChordPlayerStyle(
                             horizontal = if (compact) 12.dp else PLAYER_GUTTER,
                         )
                         .padding(
-                            bottom = if (compact) 8.dp else insets.bottom + 14.dp,
+                            bottom = if (compact) 8.dp else insets.bottom + 10.dp,
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -1595,7 +1595,7 @@ internal fun BitChordPlayerStyle(
                         )
                         Spacer(Modifier.height(6.dp))
                     } else if (!compact) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(14.dp))
                         BitChordTransportRow(
                             isPlaying = isPlaying,
                             preview = preview,
@@ -1614,7 +1614,7 @@ internal fun BitChordPlayerStyle(
                             onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
                             onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(14.dp))
                     } else {
                         Spacer(Modifier.height(6.dp))
                         BitChordTransportRow(
@@ -1691,57 +1691,6 @@ internal fun BitChordPlayerStyle(
                                 onClick = { actions.onOpenSheet?.invoke(SheetKind.SleepTimer) },
                             )
                         }
-                    }
-                }
-
-                // Subtle smart swipe-up hint pill at the very bottom (portrait only)
-                if (!compact && !preview && swipeUpAction != BitChordSwipeUpAction.OFF) {
-                    val hintRes = when (swipeUpAction) {
-                        BitChordSwipeUpAction.LYRICS -> R.string.verse_swipe_hint_lyrics
-                        BitChordSwipeUpAction.QUEUE -> R.string.verse_swipe_hint_queue
-                        BitChordSwipeUpAction.STREAM_INFO -> R.string.verse_swipe_hint_stream
-                        BitChordSwipeUpAction.OFF -> R.string.verse_swipe_hint_lyrics
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = (insets.bottom - 2.dp).coerceAtLeast(4.dp))
-                            .graphicsLayer {
-                                val flown = morphPages?.flown() ?: 0f
-                                val p = swipeUpProgress().coerceIn(0f, 1.35f)
-                                translationY = -p.coerceAtMost(1.2f) * 34.dp.toPx()
-                                alpha = (1f - flown * 2f).coerceIn(0f, 1f)
-                            },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    alpha = ((swipeUpProgress() - 0.08f) / 0.55f).coerceIn(0f, 1f)
-                                }
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.52f))
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = stringResource(hintRes),
-                                color = Color.White.copy(alpha = 0.90f),
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                            )
-                        }
-                        Icon(
-                            painter = painterResource(R.drawable.expand_less),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .graphicsLayer {
-                                    alpha = (0.32f + swipeUpProgress() * 0.65f).coerceIn(0f, 0.95f)
-                                },
-                        )
                     }
                 }
             }
