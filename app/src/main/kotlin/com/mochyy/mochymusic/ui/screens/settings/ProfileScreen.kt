@@ -2437,21 +2437,21 @@ private fun AboutVerseSheetContent() {
                 iconRes = R.drawable.ic_mochy_mark,
                 title = stringResource(R.string.about_verse_repo_title),
                 subtitle = stringResource(R.string.about_verse_repo_desc),
-                onClick = { openDevUrl(context, "https://github.com/Senrei-EX/Verse/releases") },
+                onClick = { context.openDevUrl("https://github.com/Senrei-EX/Verse/releases") },
             )
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
             AboutLinkRow(
                 iconRes = R.drawable.library_music,
                 title = stringResource(R.string.about_verse_mochy_title),
                 subtitle = stringResource(R.string.about_verse_mochy_desc),
-                onClick = { openDevUrl(context, "https://github.com/realidkroo/Mochy-Music") },
+                onClick = { context.openDevUrl("https://github.com/realidkroo/Mochy-Music") },
             )
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
             AboutLinkRow(
                 iconRes = R.drawable.graphic_eq,
                 title = stringResource(R.string.about_verse_bitchord_title),
                 subtitle = stringResource(R.string.about_verse_bitchord_desc),
-                onClick = { openDevUrl(context, "https://github.com/TeamBitChord/BitChord") },
+                onClick = { context.openDevUrl("https://github.com/TeamBitChord/BitChord") },
             )
         }
 
