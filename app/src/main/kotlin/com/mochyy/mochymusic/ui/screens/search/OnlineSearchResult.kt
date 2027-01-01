@@ -117,6 +117,7 @@ import com.mochyy.mochymusic.ui.utils.resize
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.viewmodels.OnlineSearchViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import com.mochyy.mochymusic.ui.component.navigateToTab
 import com.mochyy.mochymusic.ui.component.RemoteFocus
@@ -177,18 +178,18 @@ fun OnlineSearchResult(
     val activeCategories = if (activeServiceName != null) ServiceSearchCategories else SearchCategories
     val summaryFailed = viewModel.summaryFailed
 
-    // Local library & offline matches integrated directly into Search results
+    // Local library & offline matches integrated directly into Search results (fuzzy + accent-folding + parent album)
     val librarySearchFlow = remember(database, viewModel.query) {
         val q = viewModel.query.trim()
         if (q.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList<CatalogItem>() to emptyList<com.mochyy.mochymusic.db.entities.Song>())
         else kotlinx.coroutines.flow.combine(
-            database.searchSongs(q, 24),
-            database.searchArtists(q, 12),
-            database.searchAlbums(q, 12),
-            database.searchPlaylists(q, 12),
+            database.allSongs(),
+            database.artistsByNameAsc(),
+            database.albumsByNameAsc(),
+            database.playlistsByNameAsc(),
         ) { songs, artists, albums, playlists ->
             com.mochyy.mochymusic.ui.screens.library.searchLibrary(q, songs, artists, albums, playlists) to songs
-        }
+        }.flowOn(Dispatchers.Default)
     }
     val libraryBundle by librarySearchFlow.collectAsState(initial = emptyList<CatalogItem>() to emptyList())
     val libraryMatches = libraryBundle.first
@@ -599,6 +600,17 @@ fun OnlineSearchResult(
                     }
                 } else if (searchFilter == null) {
 
+                    val correctedFrom = viewModel.correctedFromQuery
+                    if (correctedFrom != null) {
+                        item(key = "typo_rescue_banner") {
+                            TypoCorrectionBanner(
+                                correctedTo = viewModel.effectiveQuery,
+                                originalQuery = correctedFrom,
+                                onSearchOriginal = viewModel::searchOriginalInstead,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
                     val page = summary
                     val detectedSource = viewModel.detectedLinkSource
                     if (detectedSource != null) {
@@ -609,6 +621,15 @@ fun OnlineSearchResult(
                                 resolved = viewModel.resolvedLink,
                                 onPlayFirst = { track -> viewModel.playResolvedTrack(track, playerConnection) },
                                 onSearchTrack = { track -> submit("${track.title} ${track.artist}".trim()) },
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                    }
+                    if (viewModel.lyricMatches.isNotEmpty()) {
+                        item(key = "summary_lyrics_section") {
+                            MatchedByLyricsSection(
+                                matches = viewModel.lyricMatches,
+                                onClick = { match -> viewModel.playLyricMatch(match, playerConnection) },
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                         }
@@ -799,7 +820,40 @@ fun OnlineSearchResult(
                         }
                     }
                 } else {
+                    val correctedFrom = viewModel.correctedFromQuery
+                    if (correctedFrom != null) {
+                        item(key = "filter_typo_rescue_banner") {
+                            TypoCorrectionBanner(
+                                correctedTo = viewModel.effectiveQuery,
+                                originalQuery = correctedFrom,
+                                onSearchOriginal = viewModel::searchOriginalInstead,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
+                    if (searchFilter == FILTER_SONG && viewModel.lyricMatches.isNotEmpty()) {
+                        item(key = "filter_lyrics_section") {
+                            MatchedByLyricsSection(
+                                matches = viewModel.lyricMatches,
+                                onClick = { match -> viewModel.playLyricMatch(match, playerConnection) },
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                    }
                     val page = itemsPage
+                    if (searchFilter == FILTER_ALBUM && viewModel.albumsFromPopularSongs.isNotEmpty()) {
+                        val existingTopIds = page?.items?.take(5)?.map { it.id }?.toSet().orEmpty()
+                        val discovered = viewModel.albumsFromPopularSongs.filterNot { it.first.browseId in existingTopIds }
+                        if (discovered.isNotEmpty()) {
+                            item(key = "albums_from_songs_section") {
+                                AlbumsFromSongsSection(
+                                    albums = discovered,
+                                    onOpenAlbum = { album -> navController.navigate("album/${album.browseId}") },
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
+                        }
+                    }
                     if (page == null) {
                         if (filterFailed) {
                             item(key = "filter_error") {
@@ -1770,6 +1824,171 @@ private fun DetectedLinkCard(
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypoCorrectionBanner(
+    correctedTo: String,
+    originalQuery: String,
+    onSearchOriginal: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SearchHorizontalPadding)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.search_showing_results_for, correctedTo),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = SearchColors.Primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = stringResource(R.string.search_instead_for, originalQuery),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .clickable(onClick = onSearchOriginal),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun MatchedByLyricsSection(
+    matches: List<com.mochyy.mochymusic.utils.VerseSmartSearch.LyricSearchMatch>,
+    onClick: (com.mochyy.mochymusic.utils.VerseSmartSearch.LyricSearchMatch) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SearchHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.search_matched_by_lyrics),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+            color = SearchColors.Primary,
+        )
+        matches.forEach { match ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SearchColors.TileHigh)
+                    .clickable { onClick(match) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(R.drawable.lyrics),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = match.trackName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SearchColors.Primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = match.artistName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SearchColors.Secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp).widthIn(max = 120.dp),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = match.snippet,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SearchColors.Secondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumsFromSongsSection(
+    albums: List<Pair<AlbumItem, String>>,
+    onOpenAlbum: (AlbumItem) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SearchHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.search_albums_from_songs),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+            color = SearchColors.Primary,
+        )
+        albums.forEach { (album, songTitle) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SearchColors.TileHigh)
+                    .clickable { onOpenAlbum(album) }
+                    .padding(12.dp),
+            ) {
+                AsyncImage(
+                    model = album.thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SearchColors.Tile),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = album.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SearchColors.Primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = album.artists?.joinToString(", ") { it.name }.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SearchColors.Secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.search_album_featuring_song, songTitle),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }

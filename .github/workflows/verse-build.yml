@@ -178,8 +178,28 @@ jobs:
             version=$(grep 'versionName =' app/build.gradle.kts | head -n 1 | sed 's/.*versionName = "\(.*\)".*/\1/')
             tag="v${version}"
           fi
+          codename=$(grep 'VERSION_CODENAME' app/build.gradle.kts | head -n 1 | sed -n 's/.*\\"\([^\\]*\)\\".*/\1/p' || true)
+          title="Verse $tag"
+          if [ -n "$codename" ]; then
+            title="Verse $tag — $codename"
+          fi
+          rm -f release_notes.md
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="[$tag]" '
+              index($0, "## " ver) == 1 { capture=1; next }
+              capture && /^## \[/ { exit }
+              capture { print }
+            ' CHANGELOG.md | sed -e '/./,$!d' > release_notes.md
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" out/*.apk --clobber
+            if [ -s release_notes.md ]; then
+              gh release edit "$tag" --title "$title" --notes-file release_notes.md
+            fi
           else
-            gh release create "$tag" out/*.apk --title "Verse $tag" --generate-notes
+            if [ -s release_notes.md ]; then
+              gh release create "$tag" out/*.apk --title "$title" --notes-file release_notes.md
+            else
+              gh release create "$tag" out/*.apk --title "$title" --generate-notes
+            fi
           fi

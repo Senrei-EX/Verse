@@ -61,6 +61,7 @@ internal fun ProviderResults(
     var title by remember(provider, query) { mutableStateOf(query) }
     var retry by remember { mutableIntStateOf(0) }
     var rows by remember(source, query, page, retry, hideExplicit) { mutableStateOf<List<ProviderRow>?>(null) }
+    var rescuedQuery by remember(source, query, page, retry) { mutableStateOf<String?>(null) }
     var error by remember(source, query, page, retry) { mutableStateOf(false) }
     val target = page
     LaunchedEffect(source, query, target, retry, hideExplicit) {
@@ -68,22 +69,37 @@ internal fun ProviderResults(
         if (query.isBlank() || source == null) return@LaunchedEffect
         if (typing && target == null) delay(220)
         try {
-            rows = withContext(Dispatchers.IO) {
-                val matches = modules.searchCatalog(provider, query.trim(), target)
+            val outcome = withContext(Dispatchers.IO) {
+                var usedCorrection: String? = null
+                var matches = modules.searchCatalog(provider, query.trim(), target)
                     .filterNot { hideExplicit && it.explicit }.distinctBy { it.track.id }
-                if (target != null) matches else {
-                    val needle = searchWords(query).joinToString(" ")
-                    matches.sortedByDescending { item ->
-                        val name = searchWords(item.track.title).joinToString(" ")
-                        val artist = searchWords(item.track.artist).joinToString(" ")
-                        when (needle) {
-                            name, "$name $artist", "$artist $name" -> 2
-                            artist -> 1
-                            else -> 0
+                if (matches.isEmpty() && target == null && !com.mochyy.mochymusic.utils.OfflineMode.isOn) {
+                    val corrected = com.mochyy.mochymusic.backend.CatalogBackend.searchSuggestions(query.trim())
+                        .getOrNull()?.queries
+                        ?.firstOrNull { com.mochyy.mochymusic.utils.VerseSmartSearch.isCloseCorrection(query.trim(), it) }
+                    if (corrected != null) {
+                        val retryMatches = modules.searchCatalog(provider, corrected, null)
+                            .filterNot { hideExplicit && it.explicit }.distinctBy { it.track.id }
+                        if (retryMatches.isNotEmpty()) {
+                            matches = retryMatches
+                            usedCorrection = corrected
                         }
                     }
                 }
+                val sorted = if (target != null) matches else {
+                    val matchQuery = usedCorrection ?: query
+                    matches.sortedByDescending { item ->
+                        com.mochyy.mochymusic.utils.VerseSmartSearch.fuzzyMatchScore(
+                            matchQuery,
+                            item.track.title,
+                            item.track.artist,
+                        )
+                    }
+                }
+                sorted to usedCorrection
             }
+            rows = outcome.first
+            rescuedQuery = outcome.second
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -100,6 +116,23 @@ internal fun ProviderResults(
         if (target != null) item {
             Text("‹  $title", color = SearchColors.Primary, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.fillMaxWidth().clickable { page = null }.padding(18.dp))
+        }
+        val rescued = rescuedQuery
+        if (target == null && rescued != null) item(key = "provider_typo_pill") {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = SearchHorizontalPadding, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.search_showing_results_for, rescued),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
         when {
             source == null || error -> item {

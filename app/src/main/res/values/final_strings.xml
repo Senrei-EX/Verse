@@ -403,6 +403,12 @@
     <string name="verse_lyrics_sync_reset">Reset</string>
     <string name="verse_lib_forgotten_gems">Forgotten gems</string>
     <string name="verse_device_eq_applied">EQ profile restored for %1$s</string>
+    <!-- Verse v1.2.0 Smart Searcher -->
+    <string name="search_showing_results_for">Showing results for "%1$s"</string>
+    <string name="search_instead_for">Search instead for "%1$s"</string>
+    <string name="search_albums_from_songs">Albums featuring matching songs</string>
+    <string name="search_album_featuring_song">Featuring "%1$s"</string>
+    <string name="search_matched_by_lyrics">Matched by lyrics</string>
     <!-- Verse v1.1.6 Search robustness & Library integration -->
     <string name="search_category_library">Library</string>
     <string name="search_in_your_library">In your library</string>

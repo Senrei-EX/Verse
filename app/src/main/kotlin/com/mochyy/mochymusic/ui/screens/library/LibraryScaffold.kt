@@ -175,9 +175,21 @@ internal fun searchLibrary(
     albums: List<Album>,
     playlists: List<Playlist>,
 ): List<CatalogItem> {
-    // lazy sequences with ignoreCase stop at the first cap matches without lowercasing the entire library
-    val results = ArrayList<CatalogItem>(26)
-    songs.asSequence().filter { it.song.title.contains(query, ignoreCase = true) }.take(8).forEach {
+    val results = ArrayList<CatalogItem>(28)
+    val scoredSongs = songs.asSequence()
+        .mapNotNull { song ->
+            val s = com.mochyy.mochymusic.utils.VerseSmartSearch.fuzzyMatchScore(
+                query,
+                song.song.title,
+                song.artists.joinToString(" ") { it.name },
+                song.album?.title,
+            )
+            if (s > 0f) song to s else null
+        }
+        .sortedByDescending { it.second }
+        .take(10)
+        .toList()
+    scoredSongs.forEach { (it, _) ->
         results += SongItem(
             id = it.id,
             title = it.title,
@@ -186,37 +198,68 @@ internal fun searchLibrary(
             explicit = it.song.explicit,
         )
     }
-    artists.asSequence().filter { it.artist.name.contains(query, ignoreCase = true) }.take(6).forEach {
-        results += ArtistItem(
-            id = it.id,
-            title = it.title,
-            thumbnail = it.artist.thumbnailUrl,
-            shuffleEndpoint = null,
-            radioEndpoint = null,
-        )
-    }
-    albums.asSequence().filter { it.album.title.contains(query, ignoreCase = true) }.take(6).forEach {
-        results += AlbumItem(
-            browseId = it.id,
-            playlistId = it.album.playlistId ?: "",
-            title = it.title,
-            artists = it.artists.map { a -> InnertubeArtist(name = a.name, id = a.id) },
-            thumbnail = it.album.thumbnailUrl ?: "",
-            explicit = it.album.explicit,
-        )
-    }
-    playlists.asSequence().filter { it.playlist.name.contains(query, ignoreCase = true) }.take(6).forEach {
-        results += PlaylistItem(
-            id = it.id,
-            title = it.title,
-            author = null,
-            songCountText = null,
-            thumbnail = it.thumbnails.firstOrNull(),
-            playEndpoint = null,
-            shuffleEndpoint = null,
-            radioEndpoint = null,
-        )
-    }
+    artists.asSequence()
+        .mapNotNull { artist ->
+            val s = com.mochyy.mochymusic.utils.VerseSmartSearch.fuzzyMatchScore(query, artist.artist.name)
+            if (s > 0f) artist to s else null
+        }
+        .sortedByDescending { it.second }
+        .take(6)
+        .forEach { (it, _) ->
+            results += ArtistItem(
+                id = it.id,
+                title = it.title,
+                thumbnail = it.artist.thumbnailUrl,
+                shuffleEndpoint = null,
+                radioEndpoint = null,
+            )
+        }
+    val parentAlbumIds = scoredSongs
+        .filter { it.second >= 60f }
+        .mapNotNull { it.first.song.albumId }
+        .toHashSet()
+    albums.asSequence()
+        .mapNotNull { album ->
+            val s = com.mochyy.mochymusic.utils.VerseSmartSearch.fuzzyMatchScore(
+                query,
+                album.album.title,
+                album.artists.joinToString(" ") { it.name },
+            )
+            val bonus = if (album.id in parentAlbumIds) maxOf(s, 58f) else s
+            if (bonus > 0f) album to bonus else null
+        }
+        .distinctBy { it.first.id }
+        .sortedByDescending { it.second }
+        .take(6)
+        .forEach { (it, _) ->
+            results += AlbumItem(
+                browseId = it.id,
+                playlistId = it.album.playlistId ?: "",
+                title = it.title,
+                artists = it.artists.map { a -> InnertubeArtist(name = a.name, id = a.id) },
+                thumbnail = it.album.thumbnailUrl ?: "",
+                explicit = it.album.explicit,
+            )
+        }
+    playlists.asSequence()
+        .mapNotNull { pl ->
+            val s = com.mochyy.mochymusic.utils.VerseSmartSearch.fuzzyMatchScore(query, pl.playlist.name)
+            if (s > 0f) pl to s else null
+        }
+        .sortedByDescending { it.second }
+        .take(6)
+        .forEach { (it, _) ->
+            results += PlaylistItem(
+                id = it.id,
+                title = it.title,
+                author = null,
+                songCountText = null,
+                thumbnail = it.thumbnails.firstOrNull(),
+                playEndpoint = null,
+                shuffleEndpoint = null,
+                radioEndpoint = null,
+            )
+        }
     return results
 }
 

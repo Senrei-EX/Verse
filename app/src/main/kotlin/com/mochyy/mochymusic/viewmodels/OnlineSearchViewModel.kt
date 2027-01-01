@@ -30,6 +30,8 @@ import com.mochyy.mochymusic.module.IntegrationArtist
 import com.mochyy.mochymusic.module.IntegrationSearchResult
 import com.mochyy.mochymusic.module.IntegrationTrack
 import com.mochyy.mochymusic.module.ServiceIds
+import com.mochyy.mochymusic.module.catalog.AlbumItem
+import com.mochyy.mochymusic.module.catalog.SearchFilter.Companion.FILTER_ALBUM
 import com.mochyy.mochymusic.module.catalog.SearchFilter.Companion.FILTER_SONG
 import com.mochyy.mochymusic.module.catalog.SearchSummaryPage
 import com.mochyy.mochymusic.module.catalog.SongItem
@@ -41,6 +43,7 @@ import com.mochyy.mochymusic.playback.queues.ListQueue
 import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.ui.component.TopToaster
 import com.mochyy.mochymusic.utils.OfflineMode
+import com.mochyy.mochymusic.utils.VerseSmartSearch
 import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.utils.get
 import com.mochyy.mochymusic.utils.reportException
@@ -58,6 +61,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -71,14 +75,25 @@ constructor(
     @ApplicationContext val context: Context,
     savedStateHandle: SavedStateHandle,
     private val modules: com.mochyy.mochymusic.modules.SourceModules,
+    private val database: com.mochyy.mochymusic.db.MusicDatabase,
 ) : ViewModel() {
     // navigation already decoded it, decoding again turned a typed + into a space
     val query = savedStateHandle.get<String>("query").orEmpty()
+    var effectiveQuery by mutableStateOf(query)
+        private set
+    var correctedFromQuery by mutableStateOf<String?>(null)
+        private set
+    private var forceOriginalQuery = false
+
     val filter = MutableStateFlow<com.mochyy.mochymusic.module.catalog.SearchFilter?>(null)
     var summaryPage by mutableStateOf<SearchSummaryPage?>(null)
     var summaryFailed by mutableStateOf(false)
     val viewStateMap = mutableStateMapOf<String, ItemsPage?>()
     val failedFilters = mutableStateMapOf<String, Boolean>()
+    var albumsFromPopularSongs by mutableStateOf<List<Pair<AlbumItem, String>>>(emptyList())
+        private set
+    var lyricMatches by mutableStateOf<List<VerseSmartSearch.LyricSearchMatch>>(emptyList())
+        private set
 
     /** non-null when an installed service module (Spotify, Apple Music, etc.) is replacing Mochy Search */
     var activeServiceId by mutableStateOf<String?>(null)
@@ -123,7 +138,21 @@ constructor(
                 }
                 resolvingLink = false
             }
+        } else if (VerseSmartSearch.looksLikeLyricQuery(query)) {
+            launchLyricSearch()
         }
+        start(selectedSource)
+    }
+
+    fun searchOriginalInstead() {
+        forceOriginalQuery = true
+        correctedFromQuery = null
+        effectiveQuery = query
+        summaryPage = null
+        summaryFailed = false
+        viewStateMap.clear()
+        failedFilters.clear()
+        albumsFromPopularSongs = emptyList()
         start(selectedSource)
     }
 
@@ -204,6 +233,116 @@ constructor(
         start(selectedSource)
     }
 
+    private suspend fun tryTypoCorrection(): String? {
+        if (forceOriginalQuery || detectedLinkSource != null || correctedFromQuery != null || OfflineMode.isOn) return null
+        val suggestions = CatalogBackend.searchSuggestions(query).getOrNull()?.queries.orEmpty()
+        return suggestions.firstOrNull { VerseSmartSearch.isCloseCorrection(query, it) }
+    }
+
+    private fun computeAlbumsFromSongs(songs: List<SongItem>) {
+        // Strictly top 3 popular/official tracks only, skipping eponymous 1-track singles
+        val found = ArrayList<Pair<AlbumItem, String>>(2)
+        val seenIds = HashSet<String>()
+        for (song in songs.take(3)) {
+            val album = song.album ?: continue
+            if (album.id.isBlank() || album.id in seenIds) continue
+            if (VerseSmartSearch.fuzzyMatchScore(effectiveQuery, song.title) < 52f) continue
+            if (VerseSmartSearch.normalize(album.name) == VerseSmartSearch.normalize(song.title)) continue
+            seenIds.add(album.id)
+            found.add(
+                AlbumItem(
+                    browseId = album.id,
+                    playlistId = "",
+                    title = album.name,
+                    artists = song.artists,
+                    thumbnail = song.thumbnail,
+                    explicit = song.explicit,
+                ) to song.title,
+            )
+            if (found.size >= 2) break
+        }
+        albumsFromPopularSongs = found
+    }
+
+    private fun launchLyricSearch() {
+        val q = query.trim()
+        viewModelScope.launch(Dispatchers.IO) {
+            val merged = ArrayList<VerseSmartSearch.LyricSearchMatch>()
+            val seen = HashSet<String>()
+            // 1. Instant offline local lyrics & saved translations search
+            runCatching {
+                val entities = database.searchLyricsEntities(q, 8)
+                if (entities.isNotEmpty()) {
+                    val byId = entities.associateBy { it.id }
+                    val songs = database.songsByIds(entities.map { it.id }).first()
+                    for (song in songs) {
+                        val ent = byId[song.id] ?: continue
+                        val hit = VerseSmartSearch.extractLyricSnippet(ent.lyrics, q)
+                            ?: VerseSmartSearch.extractLyricSnippet(ent.translatedLyrics, q)
+                            ?: continue
+                        val artist = song.artists.joinToString(", ") { it.name }
+                        val key = "${song.title.lowercase()}|${artist.lowercase()}"
+                        if (key in seen) continue
+                        seen.add(key)
+                        merged.add(
+                            VerseSmartSearch.LyricSearchMatch(
+                                trackName = song.title,
+                                artistName = artist,
+                                albumName = song.album?.title,
+                                snippet = hit.first,
+                                score = hit.second,
+                                localSongId = song.id,
+                            ),
+                        )
+                    }
+                    if (merged.isNotEmpty()) {
+                        val snapshot = merged.sortedByDescending { it.score }.take(4)
+                        withContext(Dispatchers.Main) { lyricMatches = snapshot }
+                    }
+                }
+            }
+            // 2. Online LRCLIB lyric phrase match
+            if (!OfflineMode.isOn) {
+                val online = VerseSmartSearch.searchLrclibByLyrics(q)
+                if (online.isNotEmpty()) {
+                    for (m in online) {
+                        val key = "${m.trackName.lowercase()}|${m.artistName.lowercase()}"
+                        if (seen.add(key)) merged.add(m)
+                    }
+                    val snapshot = merged.sortedByDescending { it.score }.take(4)
+                    withContext(Dispatchers.Main) { lyricMatches = snapshot }
+                }
+            }
+        }
+    }
+
+    fun playLyricMatch(match: VerseSmartSearch.LyricSearchMatch, playerConnection: PlayerConnection) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (match.localSongId != null) {
+                val local = database.song(match.localSongId).first()
+                if (local != null) {
+                    withContext(Dispatchers.Main) {
+                        if (local.song.isLocal) {
+                            playerConnection.playQueue(ListQueue(title = local.title, items = listOf(local.toMediaItem())))
+                        } else {
+                            playerConnection.playQueue(YouTubeQueue.radio(local.toMediaMetadata()))
+                        }
+                    }
+                    return@launch
+                }
+            }
+            val found = CatalogBackend.search("${match.trackName} ${match.artistName}".trim(), FILTER_SONG)
+                .getOrNull()?.items?.filterIsInstance<SongItem>()?.firstOrNull()
+            if (found != null) {
+                withContext(Dispatchers.Main) {
+                    playerConnection.playQueue(YouTubeQueue.radio(found.toMediaMetadata()))
+                }
+            } else {
+                TopToaster.show(context.getString(R.string.search_no_results))
+            }
+        }
+    }
+
     private suspend fun loadFilter(activeFilter: com.mochyy.mochymusic.module.catalog.SearchFilter?) {
         if (activeFilter == null) {
             if (summaryPage != null) return
@@ -211,16 +350,49 @@ constructor(
             var attempt = 0
             var lastError: Throwable? = null
             while (attempt < 2) {
-                val res = CatalogBackend.searchSummary(query).also { currentCoroutineContext().ensureActive() }
+                val res = CatalogBackend.searchSummary(effectiveQuery).also { currentCoroutineContext().ensureActive() }
                 if (res.isSuccess) {
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                     val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
+                    var page = res.getOrThrow()
+                        .filterExplicit(hideExplicit)
+                        .filterVideoSongs(hideVideoSongs)
+                        .filterYoutubeShorts(hideYoutubeShorts)
+                        .withoutRepeats()
+                    val allItems = page.summaries.flatMap { it.items }
+                    val topFuzzy = allItems.take(5).maxOfOrNull { item ->
+                        val artistText = if (item is SongItem) item.artists.joinToString(" ") { it.name } else ""
+                        VerseSmartSearch.fuzzyMatchScore(effectiveQuery, item.title, artistText)
+                    } ?: 0f
+                    if (allItems.isEmpty() || topFuzzy < 48f) {
+                        val corrected = tryTypoCorrection()
+                        if (corrected != null) {
+                            val rescued = CatalogBackend.searchSummary(corrected).getOrNull()
+                                ?.filterExplicit(hideExplicit)
+                                ?.filterVideoSongs(hideVideoSongs)
+                                ?.filterYoutubeShorts(hideYoutubeShorts)
+                                ?.withoutRepeats()
+                            if (rescued != null && rescued.summaries.any { it.items.isNotEmpty() }) {
+                                correctedFromQuery = query
+                                effectiveQuery = corrected
+                                viewStateMap.clear()
+                                page = rescued
+                            }
+                        }
+                    }
+                    // Keep original studio recordings above unsolicited sped-up/karaoke/remix uploads
+                    page = page.copy(
+                        summaries = page.summaries.map { section ->
+                            if (section.items.all { it is SongItem }) {
+                                section.copy(items = VerseSmartSearch.rerankSongs(effectiveQuery, section.items))
+                            } else {
+                                section
+                            }
+                        },
+                    )
                     summaryFailed = false
-                    summaryPage =
-                        res.getOrThrow().filterExplicit(
-                            hideExplicit,
-                        ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts).withoutRepeats()
+                    summaryPage = page
                     prefetchMusicFilter()
                     return
                 } else {
@@ -238,24 +410,40 @@ constructor(
             var attempt = 0
             var lastError: Throwable? = null
             while (attempt < 2) {
-                val res = CatalogBackend.search(query, activeFilter).also { currentCoroutineContext().ensureActive() }
+                val res = CatalogBackend.search(effectiveQuery, activeFilter).also { currentCoroutineContext().ensureActive() }
                 if (res.isSuccess) {
-                    val result = res.getOrThrow()
+                    var result = res.getOrThrow()
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                     val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
+                    if (result.items.isEmpty() && correctedFromQuery == null) {
+                        val corrected = tryTypoCorrection()
+                        if (corrected != null) {
+                            val rescued = CatalogBackend.search(corrected, activeFilter).getOrNull()
+                            if (rescued != null && rescued.items.isNotEmpty()) {
+                                correctedFromQuery = query
+                                effectiveQuery = corrected
+                                result = rescued
+                            }
+                        }
+                    }
+                    val filtered = result.items
+                        .distinctBy { it.id }
+                        .filterExplicit(hideExplicit)
+                        .filterVideoSongs(hideVideoSongs)
+                        .filterYoutubeShorts(hideYoutubeShorts)
+                    val finalItems = if (activeFilter == FILTER_SONG) {
+                        VerseSmartSearch.rerankSongs(effectiveQuery, filtered).also { ranked ->
+                            computeAlbumsFromSongs(ranked.filterIsInstance<SongItem>())
+                        }
+                    } else {
+                        filtered
+                    }
                     failedFilters[key] = false
-                    viewStateMap[key] =
-                        ItemsPage(
-                            result.items
-                                .distinctBy { it.id }
-                                .filterExplicit(
-                                    hideExplicit,
-                                )
-                                .filterVideoSongs(hideVideoSongs)
-                                .filterYoutubeShorts(hideYoutubeShorts),
-                            result.continuation,
-                        )
+                    viewStateMap[key] = ItemsPage(finalItems, result.continuation)
+                    if (activeFilter == FILTER_ALBUM && albumsFromPopularSongs.isEmpty()) {
+                        prefetchMusicFilter()
+                    }
                     return
                 } else {
                     lastError = res.exceptionOrNull()
@@ -274,20 +462,24 @@ constructor(
         if (OfflineMode.isOn || !CatalogBackend.isAvailable.value || viewStateMap[songKey] != null || prefetchJob?.isActive == true) return
         prefetchJob = viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val result = CatalogBackend.search(query, FILTER_SONG).getOrNull() ?: return@runCatching
+                val result = CatalogBackend.search(effectiveQuery, FILTER_SONG).getOrNull() ?: return@runCatching
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                 val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
-                val page = ItemsPage(
+                val ranked = VerseSmartSearch.rerankSongs(
+                    effectiveQuery,
                     result.items
                         .distinctBy { it.id }
                         .filterExplicit(hideExplicit)
                         .filterVideoSongs(hideVideoSongs)
                         .filterYoutubeShorts(hideYoutubeShorts),
-                    result.continuation,
                 )
+                val page = ItemsPage(ranked, result.continuation)
                 withContext(Dispatchers.Main) {
                     if (viewStateMap[songKey] == null) viewStateMap[songKey] = page
+                    if (albumsFromPopularSongs.isEmpty()) {
+                        computeAlbumsFromSongs(ranked.filterIsInstance<SongItem>())
+                    }
                 }
             }
         }
