@@ -181,10 +181,10 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
 
     val (localUsername) = rememberPreference(UsernameKey, "")
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
-    val activePhoto: Any? = remember(profilePicUri, activeProfile?.avatarPath) {
-        profilePicUri.takeIf { it.isNotBlank() }?.let { if (it.contains("://")) it else "file://$it" }
-            ?: activeProfile?.avatarPath?.let { if (it.contains("://")) it else "file://$it" }
+    val rawActivePhoto: String? = remember(profilePicUri, activeProfile?.avatarPath) {
+        profilePicUri.takeIf { it.isNotBlank() } ?: activeProfile?.avatarPath
     }
+    val activePhoto: Any? = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(rawActivePhoto, sizePx = 256)
     val displayName = localUsername.ifBlank { activeProfile?.name.orEmpty() }
         .ifBlank { stringResource(R.string.profiles_unnamed) }
 

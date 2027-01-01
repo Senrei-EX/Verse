@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.screens.profile
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.constants.ProfilePicUriKey
 import com.mochyy.mochymusic.constants.UsernameKey
@@ -17,13 +18,70 @@ import java.io.File
 object ProfileStore {
 
     private const val PhotoPrefix = "profile_pic_"
+    const val MaxAnimatedPhotoBytes = 10L * 1024 * 1024
 
-    /** Copies [uri] into the app's files and returns the new file's path, or null if it couldn't be read. */
+    /** Returns "gif" or "webp" if [uri] is an animated image, otherwise null. */
+    fun detectAnimatedExtension(context: Context, uri: Uri): String? = runCatching {
+        val mime = context.contentResolver.getType(uri)?.lowercase()
+        if (mime == "image/gif") return@runCatching "gif"
+        val header = ByteArray(128)
+        val read = context.contentResolver.openInputStream(uri)?.use { it.read(header) } ?: 0
+        if (read >= 6) {
+            val sig6 = String(header, 0, 6, Charsets.US_ASCII)
+            if (sig6 == "GIF87a" || sig6 == "GIF89a") return@runCatching "gif"
+        }
+        if (read >= 12) {
+            val riff = String(header, 0, 4, Charsets.US_ASCII)
+            val webp = String(header, 8, 4, Charsets.US_ASCII)
+            if (riff == "RIFF" && webp == "WEBP") {
+                val chunk = String(header, 12, read - 12, Charsets.ISO_8859_1)
+                if (chunk.contains("ANIM")) return@runCatching "webp"
+            }
+        }
+        null
+    }.getOrNull()
+
+    fun isAnimatedImage(context: Context, uri: Uri): Boolean = detectAnimatedExtension(context, uri) != null
+
+    fun isAnimatedPath(path: String?): Boolean {
+        val clean = path?.substringBefore('?')?.lowercase().orEmpty()
+        return clean.endsWith(".gif") || clean.endsWith(".webp")
+    }
+
+    /** True if the image fits under [MaxAnimatedPhotoBytes], or if the provider does not report a size. */
+    fun isWithinAnimatedLimit(context: Context, uri: Uri): Boolean {
+        val size = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else null
+                } else null
+            } ?: context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { len -> len >= 0L } }
+        }.getOrNull()
+        return size == null || size <= MaxAnimatedPhotoBytes
+    }
+
+    /** Copies [uri] into the app's files and returns the new file's path, or null if it couldn't be read or exceeded the animated limit. */
     fun copyPhoto(context: Context, uri: Uri): String? = runCatching {
+        val ext = detectAnimatedExtension(context, uri) ?: "jpg"
         // a fresh name each time, so image caches never hand back the old picture
-        val file = File(context.filesDir, "$PhotoPrefix${System.currentTimeMillis()}.jpg")
+        val file = File(context.filesDir, "$PhotoPrefix${System.currentTimeMillis()}.$ext")
         context.contentResolver.openInputStream(uri)!!.use { input ->
-            file.outputStream().use { input.copyTo(it) }
+            file.outputStream().use { out ->
+                val buf = ByteArray(16 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (ext != "jpg" && total > MaxAnimatedPhotoBytes) {
+                        out.close()
+                        file.delete()
+                        return@runCatching null
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
         }
         file.absolutePath
     }.onFailure { Timber.w(it, "Couldn't copy the profile picture") }.getOrNull()

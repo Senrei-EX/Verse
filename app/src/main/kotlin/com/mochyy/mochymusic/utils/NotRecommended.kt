@@ -28,8 +28,11 @@ object NotRecommended {
     }
 
     val songs: Set<String>
-        get() = cached ?: synchronized(this) {
-            cached ?: prefs.getStringSet(KEY_SONGS, null).orEmpty().toSet().also { cached = it }
+        get() {
+            if (!::prefs.isInitialized) return cached ?: emptySet()
+            return cached ?: synchronized(this) {
+                cached ?: prefs.getStringSet(KEY_SONGS, null).orEmpty().toSet().also { cached = it }
+            }
         }
 
     operator fun contains(songId: String): Boolean = songId in songs
@@ -42,7 +45,7 @@ object NotRecommended {
 
     private fun save(next: Set<String>) {
         cached = next
-        prefs.edit { putStringSet(KEY_SONGS, next) }
+        if (::prefs.isInitialized) prefs.edit { putStringSet(KEY_SONGS, next) }
         changeCount.value++
     }
 }

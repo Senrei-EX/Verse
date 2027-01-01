@@ -85,7 +85,18 @@ private fun EditProfileContent(currentName: String, currentPhoto: Any?, profileI
     var saving by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
-        if (picked != null) uncropped = picked
+        if (picked != null) {
+            if (ProfileStore.isAnimatedImage(context, picked)) {
+                if (ProfileStore.isWithinAnimatedLimit(context, picked)) {
+                    cropped = picked
+                    uncropped = null
+                } else {
+                    com.mochyy.mochymusic.ui.component.TopToaster.error("Animated image must be 10 MB or smaller")
+                }
+            } else {
+                uncropped = picked
+            }
+        }
     }
     fun pickPhoto() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
@@ -181,8 +192,9 @@ private fun EditablePhoto(photo: Any?, onClick: () -> Unit) {
             .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick),
     ) {
         if (photo != null) {
+            val avatarModel = if (photo is String) rememberProfileAvatarModel(photo, sizePx = 256) else photo
             AsyncImage(
-                model = photo,
+                model = avatarModel,
                 contentDescription = stringResource(R.string.profile_picture_cd),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

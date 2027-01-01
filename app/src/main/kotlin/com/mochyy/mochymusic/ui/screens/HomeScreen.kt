@@ -747,20 +747,8 @@ fun HomeScreen(
     val homeSectionOrder by rememberPreference(HomeSectionOrderKey, "")
     val homeHiddenSections by rememberPreference(HomeHiddenSectionsKey, "")
 
-    val localProfileImageUrl = profilePicUri
-        .takeIf { it.isNotBlank() }
-        ?.let { if (it.contains("://")) it else "file://$it" }
-    val profileImageUrl = localProfileImageUrl ?: accountImageUrl
-    val profileImageRequest = remember(context, profileImageUrl) {
-        profileImageUrl?.let { imageUrl ->
-            ImageRequest.Builder(context)
-                .data(imageUrl)
-                .size(128, 128)
-                .diskCachePolicy(CachePolicy.ENABLED)
-                .diskCacheKey(imageUrl)
-                .build()
-        }
-    }
+    val rawProfileImage = profilePicUri.takeIf { it.isNotBlank() } ?: accountImageUrl
+    val profileImageRequest = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(rawProfileImage, sizePx = 128)
 
 
     val scope = rememberCoroutineScope()

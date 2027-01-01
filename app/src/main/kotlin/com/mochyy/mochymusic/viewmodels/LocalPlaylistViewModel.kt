@@ -45,7 +45,6 @@ constructor(
     @ApplicationContext context: Context,
     private val database: MusicDatabase,
     private val syncUtils: SyncUtils,
-    private val sharedPlaylists: com.mochyy.mochymusic.social.SharedPlaylists,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     val playlistId = savedStateHandle.get<String>("playlistId")!!
@@ -55,22 +54,6 @@ constructor(
             .playlist(playlistId)
             .onEach { if (it != null) putCachedPlaylist(playlistId, it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), getCachedPlaylist(playlistId))
-
-    /** Who's in the shared copy on mochy's server, owner first; empty for a playlist that only lives here. */
-    val members: StateFlow<List<com.mochyy.mochymusic.social.SharedMember>> =
-        playlist
-            .map { it?.playlist?.let(sharedPlaylists::members).orEmpty() }
-            .distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** An hour-long invite link; the playlist goes onto mochy's server first if it isn't there yet. */
-    suspend fun invite() = sharedPlaylists.invite(playlistId)
-
-    /** The owner deletes the shared copy, anyone else leaves it; the songs stay here either way. */
-    suspend fun stopSharing(): Boolean = sharedPlaylists.stopSharing(playlistId)
-
-    /** Catches a shared playlist up with everyone else's edits; the page calls it while it's open. */
-    suspend fun syncShared() = sharedPlaylists.sync(playlistId)
 
     // the same two way merge as the automatic sync, so songs added here that youtube doesn't have yet stay instead of being wiped
     suspend fun syncNow(): Boolean {

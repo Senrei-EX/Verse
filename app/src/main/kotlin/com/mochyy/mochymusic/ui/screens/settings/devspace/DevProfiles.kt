@@ -51,7 +51,6 @@ import com.mochyy.mochymusic.core.updater.ThreadsUrl
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.component.pressBounce
 import com.mochyy.mochymusic.ui.motion.tween
-import com.mochyy.mochymusic.ui.screens.donate.showDonateSheet
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.utils.SoftBlurTransformation
@@ -143,12 +142,6 @@ internal fun DevProfilePage(
 
             if (person.takesDonations || person.socials.isNotEmpty()) {
                 Column(Modifier.rise(2).padding(top = 22.dp)) {
-                    if (person.takesDonations) {
-                        val popup = LocalZoomOutOverlayState.current
-                        SectionTitle(stringResource(R.string.donate))
-                        DevLinkRow(stringResource(R.string.s3_dev_donate_me)) { popup.showDonateSheet() }
-                        Spacer(Modifier.height(14.dp))
-                    }
                     if (person.socials.isNotEmpty()) {
                         val context = LocalContext.current
                         SectionTitle(stringResource(R.string.socials_title))

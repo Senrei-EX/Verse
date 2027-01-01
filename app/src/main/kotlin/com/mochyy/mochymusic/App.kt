@@ -69,12 +69,6 @@ class App : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var phoneLink: dagger.Lazy<com.mochyy.mochymusic.link.phone.PhoneLinkHost>
 
-    @Inject
-    lateinit var socials: dagger.Lazy<com.mochyy.mochymusic.social.Socials>
-
-    @Inject
-    lateinit var sharedPlaylists: dagger.Lazy<com.mochyy.mochymusic.social.SharedPlaylists>
-
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         // a profile switch moves the data folders, so it happens before any content provider or preference opens a file
@@ -90,8 +84,6 @@ class App : Application(), SingletonImageLoader.Factory {
         // init random-key vault first so transfer restore and settings can use it right away
         com.mochyy.mochymusic.utils.SecretVault.init(this)
         com.mochyy.mochymusic.importer.transfer.TransferRestore.applyPending(this)
-        // the folders a move to another drive left behind, cleared once nothing has them open
-        com.mochyy.mochymusic.playback.StoragePlaces.cleanUpLeftovers(this)
         super.onCreate()
         if (isMainProcess(this)) com.mochyy.mochymusic.utils.ShaderKeep.restore(this)
 
@@ -101,17 +93,19 @@ class App : Application(), SingletonImageLoader.Factory {
         if (BuildConfig.DEBUG || BuildConfig.BUILD_TYPE == "fast") {
             Timber.plant(Timber.DebugTree())
         }
-        // mboh
-        if (isMainProcess(this)) com.mochyy.mochymusic.utils.chylog.ChyLog.start(this)
 
         PreferencesCache.start(this, applicationScope)
         com.mochyy.mochymusic.profiles.ProfileIdentity.start(this, applicationScope)
         if (!isTelevision() && isMainProcess(this)) AppFonts.start(this, applicationScope)
-        // tokens saved before the vault existed are sealed on the first start after the update
-        applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers() }
-        com.mochyy.mochymusic.utils.NotRecommended.init(this)
-        com.mochyy.mochymusic.utils.AiMusicFilter.init(this)
-        com.mochyy.mochymusic.utils.BlockedArtists.init(this)
+        // offload non-critical disk I/O (leftover cleanup, log setup, filter prefs, token sealing) off the main thread for faster cold start
+        applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.mochyy.mochymusic.playback.StoragePlaces.cleanUpLeftovers(this@App)
+            if (isMainProcess(this@App)) com.mochyy.mochymusic.utils.chylog.ChyLog.start(this@App)
+            com.mochyy.mochymusic.utils.NotRecommended.init(this@App)
+            com.mochyy.mochymusic.utils.AiMusicFilter.init(this@App)
+            com.mochyy.mochymusic.utils.BlockedArtists.init(this@App)
+            (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers()
+        }
 
         // defer one-time db cleanup and migrations until after launch intro so frame 1 skips sqlite contention
         applicationScope.launch(Dispatchers.IO) {
@@ -159,22 +153,6 @@ class App : Application(), SingletonImageLoader.Factory {
             com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
             phoneLink.get().refresh()
             com.mochyy.mochymusic.link.phone.PhoneLinkService.start(this@App)
-        }
-
-        applicationScope.launch(Dispatchers.Main) {
-            // the social profile's listening time follows along whenever mochy comes to the front, after the intro so it never shares the first frames
-            com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
-            // shared playlists catch up at the same moment, and start sending your edits as you make them
-            val push = {
-                applicationScope.launch(Dispatchers.IO) {
-                    socials.get().pushListeningTimeSoon()
-                    sharedPlaylists.get().start()
-                    sharedPlaylists.get().syncAllSoon()
-                }
-            }
-            androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(
-                androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_START) push() },
-            )
         }
 
         applicationScope.launch(Dispatchers.IO) {
@@ -355,9 +333,14 @@ class App : Application(), SingletonImageLoader.Factory {
             components {
                 add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { AppProxy.sharedClient }))
                 add(SvgDecoder.Factory())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(coil3.gif.AnimatedImageDecoder.Factory())
+                } else {
+                    add(coil3.gif.GifDecoder.Factory())
+                }
                 add(com.mochyy.mochymusic.utils.ImageRetry)
             }
-            crossfade(300)
+            crossfade(140)
             allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
             allowRgb565(true)
 

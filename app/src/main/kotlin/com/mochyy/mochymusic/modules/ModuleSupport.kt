@@ -43,14 +43,19 @@ internal object ModuleSupport {
         return config.copy(url = url.toString(), afterStreams = config.afterStreams.filter { it > 0 }.distinct().sorted().take(4))
     }
 
+    private const val DayMs = 86_400_000L
+
+    private fun today(now: Long = System.currentTimeMillis()): Long =
+        (now + java.util.TimeZone.getDefault().getOffset(now)) / DayMs
+
     fun open(module: MochyModule) {
-        pending.value = Request(module, true, MonochromeSupport.today())
+        pending.value = Request(module, true, today())
     }
 
     suspend fun count(store: DataStore<Preferences>, module: MochyModule) {
         val targets = details(module)?.afterStreams?.takeIf { it.isNotEmpty() } ?: return
         val id = module.info.id
-        val today = MonochromeSupport.today()
+        val today = today()
         var due = false
         store.edit { prefs ->
             if (prefs[muted(id)] == true) return@edit
@@ -70,14 +75,14 @@ internal object ModuleSupport {
     suspend fun claim(store: DataStore<Preferences>, request: Request): Boolean {
         if (request.manual) return true
         val now = System.currentTimeMillis()
-        val today = MonochromeSupport.today(now)
+        val today = today(now)
         if (request.day != today) return false
         var accepted = false
         store.edit { prefs ->
             if (prefs[muted(request.module.info.id)] == true) return@edit
             val week = prefs[shown].orEmpty().split(',').mapNotNull(String::toLongOrNull)
                 .filter { now - it < 7L * 86400000L }
-            if (week.size >= 20 || week.count { MonochromeSupport.today(it) == today } >= 4) return@edit
+            if (week.size >= 20 || week.count { today(it) == today } >= 4) return@edit
             prefs[shown] = (week + now).joinToString(",")
             accepted = true
         }

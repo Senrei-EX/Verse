@@ -48,7 +48,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.mochyy.mochymusic.ui.screens.social.showInviteCollaboratorSheet
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalUriHandler
@@ -448,31 +447,16 @@ fun LocalPlaylistScreen(
     val featuredArtists = rememberFeaturedArtists(songs, { songs.flatMap { it.song.artists } }, id = { it.id }, name = { it.name })
     val creatorAvatar = profilePicUri.takeIf { it.isNotBlank() }?.let { if (it.contains("://")) it else "file://$it" }
     val uriHandler = LocalUriHandler.current
-    // a shared playlist shows who's in it, one imported from a service credits whoever made it there, the rest are the user's own
-    val members by viewModel.members.collectAsState()
-    val creators = remember(imported, accountName, creatorAvatar, members) {
+    // one imported from a service credits whoever made it there, the rest are the user's own
+    val creators = remember(imported, accountName, creatorAvatar) {
         val author = imported?.authorName
         when {
-            members.isNotEmpty() -> members.map { CreatorUi(name = it.name, avatarUrl = it.avatar) }
             author != null -> listOf(CreatorUi(name = author, avatarUrl = imported?.authorAvatarUrl))
             accountName.isNotBlank() -> listOf(CreatorUi(name = accountName, avatarUrl = creatorAvatar))
             else -> emptyList()
         }
     }
-    // a shared playlist catches up with everyone else's edits while it's open
-    val remoteId = playlist?.playlist?.remoteId
-    LaunchedEffect(remoteId) {
-        if (remoteId == null) return@LaunchedEffect
-        while (true) {
-            viewModel.syncShared()
-            kotlinx.coroutines.delay(SharedRefreshMs)
-        }
-    }
-    val onCreatorClick: ((CreatorUi) -> Unit)? = if (members.isNotEmpty()) {
-        { creator: CreatorUi ->
-            members.firstOrNull { it.name == creator.name }?.let { navController.navigate(com.mochyy.mochymusic.ui.screens.social.SocialRoutes.profile(it.handle)) }
-        }
-    } else imported?.authorUrl?.let { url ->
+    val onCreatorClick: ((CreatorUi) -> Unit)? = imported?.authorUrl?.let { url ->
         { _: CreatorUi ->
             // a youtube channel opens in the app, anything else on its own site
             val channel = YouTubeChannelRegex.find(url)?.groupValues?.get(1)
@@ -556,27 +540,6 @@ fun LocalPlaylistScreen(
                     mixItFallbackLabel = fallbackLabel,
                     onMixIt = { enterMixItMode() },
                     navController = navController,
-                    // only playlists that live here can be shared: not youtube's, and not a copy that follows someone else's
-                    onCollaborate = if (currentPlaylist.playlist.browseId == null && currentPlaylist.playlist.remoteRole != com.mochyy.mochymusic.social.SharedPlaylists.Follower) {
-                        {
-                            menuState.dismiss()
-                            menuState.showInviteCollaboratorSheet(
-                                makeInvite = { viewModel.invite() },
-                                openSocials = { navController.navigate(com.mochyy.mochymusic.ui.screens.social.SocialRoutes.Socials) },
-                            )
-                        }
-                    } else null,
-                    stopSharingLabel = when (currentPlaylist.playlist.remoteRole) {
-                        com.mochyy.mochymusic.social.SharedPlaylists.Owner -> R.string.playlist_stop_sharing
-                        com.mochyy.mochymusic.social.SharedPlaylists.Editor -> R.string.playlist_leave_shared
-                        com.mochyy.mochymusic.social.SharedPlaylists.Follower -> R.string.playlist_stop_following
-                        else -> null
-                    },
-                    onStopSharing = {
-                        coroutineScope.launch {
-                            if (!viewModel.stopSharing()) com.mochyy.mochymusic.ui.component.TopToaster.error(context.getString(R.string.playlist_stop_failed))
-                        }
-                    },
                 )
             }
         }
@@ -1156,6 +1119,3 @@ internal fun playlistSortLabel(type: PlaylistSongSortType): Int = when (type) {
     PlaylistSongSortType.ARTIST -> R.string.sort_by_artist
     PlaylistSongSortType.PLAY_TIME -> R.string.sort_by_play_time
 }
-
-// how often an open shared playlist asks for everyone else's edits
-private const val SharedRefreshMs = 30_000L

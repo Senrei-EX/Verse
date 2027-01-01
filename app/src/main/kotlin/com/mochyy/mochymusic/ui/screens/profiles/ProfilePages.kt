@@ -88,15 +88,29 @@ internal fun CreateProfilePage(
     onCropActive: ((Boolean) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     var name by rememberSaveable { mutableStateOf("") }
     var passcode by rememberSaveable { mutableStateOf("") }
-    // a picked picture goes through the cropper first; only the cropped copy is kept
+    // a picked picture goes through the cropper first; animated GIF/WebP skips it to preserve motion
     var uncropped by remember { mutableStateOf<Uri?>(null) }
     var cropped by remember { mutableStateOf<Uri?>(null) }
     val passcodeFocus = remember { FocusRequester() }
     val nameBringIntoView = remember { BringIntoViewRequester() }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked -> if (picked != null) uncropped = picked }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
+        if (picked != null) {
+            if (com.mochyy.mochymusic.ui.screens.profile.ProfileStore.isAnimatedImage(context, picked)) {
+                if (com.mochyy.mochymusic.ui.screens.profile.ProfileStore.isWithinAnimatedLimit(context, picked)) {
+                    cropped = picked
+                    uncropped = null
+                } else {
+                    com.mochyy.mochymusic.ui.component.TopToaster.error("Animated image must be 10 MB or smaller")
+                }
+            } else {
+                uncropped = picked
+            }
+        }
+    }
     fun pickPhoto() {
         keyboard?.hide()
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

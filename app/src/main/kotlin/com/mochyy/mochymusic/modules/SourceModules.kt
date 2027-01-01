@@ -120,7 +120,7 @@ class SourceModules @Inject constructor(
     /** whether [id] can play now and isn't paused in the app graph's stream stack or Verse Hub */
     fun isUsableForStream(id: String): Boolean = isUsable(id) &&
         !AppRoutes.isPaused(Slot.Stream, id) &&
-        !VerseProviderHealth.isSessionPaused(id)
+        !VerseProviderHealth.isSkippedForStream(id)
 
     /** whether [id] can give a download: active catalog pack when available, or a module when on and signed in */
     fun isUsableForDownload(id: String): Boolean = (id == YouTubeId && CatalogBackend.isAvailable.value) ||

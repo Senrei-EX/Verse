@@ -2,6 +2,20 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. All `1.x` releases carry codename **Abstergo**.
 
+## [v1.2.1] — Abstergo
+
+### Performance
+- **Faster cold start**: offloaded non-critical startup disk I/O (storage leftover cleanup, log setup, and artist/song filter initialization) to background threads.
+- **Provider auto-cooldown**: `VerseProviderHealth` automatically cools down failing third-party stream addons for 3 minutes after 3 consecutive failures (never affecting built-in YouTube), with a 1-tap wake pill inside Provider Health.
+- **Snappier 120Hz UI**: reduced global Coil crossfade to `140ms`, added Compose compiler stability entries for new Verse models, and gated `BitChordInterludeDots` ticks to the active lifecycle.
+
+### Animated Profile Pictures
+- Added native **GIF & animated WebP** profile picture support via Coil `AnimatedImageDecoder` (`coil-gif`).
+- Static cropper is bypassed automatically for animated images to preserve motion, with a 10 MB file cap, capped decode resolution, and automatic pause under Battery Saver, background, or fullscreen player.
+
+### Cleanup
+- Removed ~65 dead/unreachable legacy files (~11,600+ lines including Mochy Social, Listen Together, unused Hilt ViewModels, donation/Monochrome support leftovers, and orphan screens) and eliminated background runtime overhead (per-track DataStore writes, foreground social/shared-playlist sync, and unused Search ViewModel instantiation).
+
 ## [v1.2.0] — Abstergo
 
 ### Smart Searcher

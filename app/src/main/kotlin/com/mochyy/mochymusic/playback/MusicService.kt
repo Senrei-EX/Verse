@@ -5401,10 +5401,6 @@ class MusicService :
                 }
             }
         }
-        // a real listen streamed from monochrome counts toward the day's ask for support
-        if (playTimeMs >= historyDurationMs && resolvedSourceIds[mediaItem.mediaId] == com.mochyy.mochymusic.module.monochrome.MonochromeModule.Id) {
-            scope.launch(Dispatchers.IO) { com.mochyy.mochymusic.modules.MonochromeSupport.countSong(dataStore) }
-        }
 
         if (playTimeMs >= historyDurationMs &&
             !dataStore.get(PauseListenHistoryKey, false)
@@ -5585,12 +5581,6 @@ class MusicService :
         if (playerInitialized.value) {
             saveLongTrackPosition(player.currentMediaItem?.mediaId, player.currentPosition, player.duration)
         }
-        runCatching {
-            dagger.hilt.android.EntryPointAccessors
-                .fromApplication(applicationContext, com.mochyy.mochymusic.di.SocialsEntryPoint::class.java)
-                .together()
-                .onAppClosing()
-        }
         LinkPlayer.musicStopped()
         if (!isTelevision() && PhoneLinkHost.hasPairedDevices(this)) phoneLink.get().musicStopped()
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(appLifecycleObserver)
@@ -5671,21 +5661,9 @@ class MusicService :
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (dataStore.get(StopPlaybackOnTaskRemovedKey, false)) {
-            runCatching {
-                dagger.hilt.android.EntryPointAccessors
-                    .fromApplication(applicationContext, com.mochyy.mochymusic.di.SocialsEntryPoint::class.java)
-                    .together()
-                    .onAppClosing()
-            }
             player.stop()
             closeWithApp()
         } else if (!player.isPlaying) {
-            runCatching {
-                dagger.hilt.android.EntryPointAccessors
-                    .fromApplication(applicationContext, com.mochyy.mochymusic.di.SocialsEntryPoint::class.java)
-                    .together()
-                    .onAppClosing()
-            }
             floatingLyrics?.dismissFromTaskRemoval()
             closeWithApp()
         }

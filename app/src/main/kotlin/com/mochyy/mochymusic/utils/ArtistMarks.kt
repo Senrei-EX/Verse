@@ -35,12 +35,15 @@ class ArtistMarks(private val prefsName: String) {
 
     val isEmpty: Boolean get() = marked().byKey.isEmpty()
 
-    private fun marked(): Marked = cached ?: synchronized(this) {
-        cached ?: Marked(
-            prefs.getStringSet(KEY_ARTISTS, null).orEmpty().associate { entry ->
-                entry.substringBefore(SEPARATOR) to entry.substringAfter(SEPARATOR)
-            },
-        ).also { cached = it }
+    private fun marked(): Marked {
+        if (!::prefs.isInitialized) return cached ?: Marked(emptyMap())
+        return cached ?: synchronized(this) {
+            cached ?: Marked(
+                prefs.getStringSet(KEY_ARTISTS, null).orEmpty().associate { entry ->
+                    entry.substringBefore(SEPARATOR) to entry.substringAfter(SEPARATOR)
+                },
+            ).also { cached = it }
+        }
     }
 
     // gives back the keys that weren't marked before, so an undo only takes those back out
@@ -57,7 +60,7 @@ class ArtistMarks(private val prefsName: String) {
 
     private fun save(next: Map<String, String>) {
         cached = Marked(next)
-        prefs.edit { putStringSet(KEY_ARTISTS, next.mapTo(HashSet()) { (key, name) -> "$key$SEPARATOR$name" }) }
+        if (::prefs.isInitialized) prefs.edit { putStringSet(KEY_ARTISTS, next.mapTo(HashSet()) { (key, name) -> "$key$SEPARATOR$name" }) }
         changeCount.value++
     }
 

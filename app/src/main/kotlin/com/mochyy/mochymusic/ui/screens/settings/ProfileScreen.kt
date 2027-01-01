@@ -153,7 +153,6 @@ import com.mochyy.mochymusic.ui.component.damageBoundary
 import com.mochyy.mochymusic.ui.component.glassRoot
 import com.mochyy.mochymusic.ui.motion.spring
 import com.mochyy.mochymusic.ui.motion.tween
-import com.mochyy.mochymusic.ui.screens.donate.showSupportSheet
 import com.mochyy.mochymusic.ui.screens.profile.ProfileMorphHost
 import com.mochyy.mochymusic.ui.screens.profile.rememberProfileMorphState
 import com.mochyy.mochymusic.ui.screens.profiles.CardLook
@@ -303,7 +302,7 @@ fun ProfileScreen(navController: NavController) {
     val joinedDate = if (joinedEpochDay >= 0L) LocalDate.ofEpochDay(joinedEpochDay) else LocalDate.now()
     val joinedText = stringResource(R.string.profile_joined_at, joinedDate.format(DateLong))
     val cardJoinedText = joinedDate.format(CardDateShort)
-    val photo: Any? = profilePicUri.takeIf { it.isNotBlank() }?.let { if (it.contains("://")) it else "file://$it" }
+    val photo: Any? = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(profilePicUri, sizePx = 256)
 
     // keep the morphing card's look current if Edit Profile changes the active profile while the sheet is open
     LaunchedEffect(profileSheet.isOpen, accountName, photo, cardNumber, cardJoinedText) {
@@ -1529,160 +1528,6 @@ private fun parseVersionDisplay(
 }
 
 @Composable
-private fun VersionCard(
-    hasUpdate: Boolean,
-    onCardClick: () -> Unit,
-) {
-    val version = remember { parseVersionDisplay(BuildConfig.VERSION_NAME) }
-    val interaction = remember { MutableInteractionSource() }
-    val watermarkMeasurer = rememberTextMeasurer()
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .tactilePressScale(interaction)
-            .clip(ProfileCardShape)
-            .background(PageCard)
-            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onCardClick)
-            .clipToBounds(),
-    ) {
-        val k = widthScale(maxWidth.value)
-        val watermarkSizeSp = figureSp(186f * k)
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawWithCache {
-                    // Unbounded giant major-version watermark sliced cleanly by the right & bottom card edges
-                    val layout = watermarkMeasurer.measure(
-                        text = version.major,
-                        style = TextStyle(
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Black,
-                            fontSize = watermarkSizeSp,
-                            letterSpacing = (-10f * k).sp,
-                            color = Color.White.copy(alpha = 0.055f),
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        softWrap = false,
-                        maxLines = 1,
-                    )
-                    // Start the first digit just past "/x.y.z" so the trailing digit is cut off cleanly on the right
-                    val x = size.width * 0.56f
-                    // Place cap top just beneath the "version" row so the bottom clips cleanly past the card floor
-                    val y = size.height * 0.22f - layout.size.height * 0.15f
-                    onDrawBehind {
-                        drawText(layout, topLeft = Offset(x, y))
-                    }
-                }
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_mochy_mark),
-                        contentDescription = null,
-                        tint = Color(0xFFA0A0A0),
-                        modifier = Modifier.size(width = 16.dp, height = 17.5.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.profile_version_label),
-                        style = TextStyle(
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            letterSpacing = (-0.2).sp,
-                            color = Color(0xFFA0A0A0),
-                        ),
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = version.headline,
-                        style = TextStyle(
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = figureSp(44f * k),
-                            lineHeight = figureSp(44f * k),
-                            letterSpacing = (-1.9).sp,
-                            color = Color.White,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "/${version.semver}",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = figureSp(12.5f * k),
-                            letterSpacing = 0.4.sp,
-                            color = Color(0xFFB0B0B0),
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                }
-            }
-            AnimatedVisibility(
-                visible = hasUpdate,
-                enter = scaleIn(
-                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f),
-                    initialScale = 0.35f,
-                ) + fadeIn(tween(durationMillis = 160)),
-                exit = scaleOut(
-                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
-                    targetScale = 0.35f,
-                ) + fadeOut(tween(durationMillis = 120)),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 3.dp),
-            ) {
-                UpdatePill(onClick = onCardClick)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpdatePill(onClick: () -> Unit) {
-    val pillBg = Color(0xFF1F4D2A)
-    val pillFg = Color(0xFF6EF087)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(pillBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.arrow_downward),
-            contentDescription = null,
-            tint = pillFg,
-            modifier = Modifier.size(13.dp),
-        )
-        Text(
-            text = stringResource(R.string.profile_capsule_update),
-            style = TextStyle(
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.5.sp,
-                color = pillFg,
-            ),
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
 private fun VerseQuickTogglesSheetContent() {
     val (autoExportOn, setAutoExportOn) = rememberPreference(com.mochyy.mochymusic.constants.AutoExportDownloadsKey, com.mochyy.mochymusic.constants.AutoExportDownloadsDefault)
     val (rotateOn, setRotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
@@ -1807,7 +1652,10 @@ private fun VerseProviderHealthSheetContent(
                         Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
                     }
                     val stat = stats[entry.id]
-                    val paused = entry.id in pausedIds
+                    val manuallyPaused = entry.id in pausedIds
+                    val cooling = !manuallyPaused && com.mochyy.mochymusic.modules.VerseProviderHealth.isAutoCoolingDown(entry.id)
+                    val paused = manuallyPaused || cooling
+                    val cooldownSec = if (cooling) com.mochyy.mochymusic.modules.VerseProviderHealth.cooldownRemainingSec(entry.id) else 0
                     val statusText = if (stat == null) {
                         stringResource(R.string.verse_hub_provider_no_activity)
                     } else {
@@ -1815,6 +1663,11 @@ private fun VerseProviderHealthSheetContent(
                             append("\u2713 ${stat.successes}  \u2715 ${stat.failures}")
                             stat.lastLabel?.takeIf { it.isNotBlank() }?.let { append("  \u2022  $it") }
                         }
+                    }
+                    val pillText = when {
+                        manuallyPaused -> stringResource(R.string.verse_hub_provider_paused)
+                        cooling -> if (cooldownSec >= 60) "Cooldown ${(cooldownSec + 59) / 60}m" else "Cooldown ${cooldownSec}s"
+                        else -> stringResource(R.string.verse_hub_provider_active)
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1851,7 +1704,7 @@ private fun VerseProviderHealthSheetContent(
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             Text(
-                                text = stringResource(if (paused) R.string.verse_hub_provider_paused else R.string.verse_hub_provider_active),
+                                text = pillText,
                                 color = if (paused) Color(0xFFFBBF24) else Color(0xFF34D399),
                                 fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.SemiBold,
@@ -2195,62 +2048,6 @@ private fun VerseQuickToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
         )
-    }
-}
-
-@Composable
-private fun AboutVerseCard(onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .tactilePressScale(interaction)
-            .clip(ProfileCardShape)
-            .background(PageCard)
-            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF14151A)),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_mochy_mark),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.profile_about_verse),
-                style = TextStyle(
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    letterSpacing = (-0.4).sp,
-                    color = Color.White,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.profile_about_verse_subtitle),
-                style = TextStyle(
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = Color(0xFF9A9A9A),
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 

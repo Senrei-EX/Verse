@@ -84,8 +84,25 @@ object ProfileActions {
 
     // the picker shows everyone's picture while their own files are put away, so it keeps a copy of its own
     internal fun copyAvatar(context: Context, id: String, from: Uri): String? = runCatching {
-        val file = Profiles.newAvatarFile(context, id)
-        context.contentResolver.openInputStream(from)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        val ext = com.mochyy.mochymusic.ui.screens.profile.ProfileStore.detectAnimatedExtension(context, from) ?: "jpg"
+        val file = Profiles.newAvatarFile(context, id, ext)
+        context.contentResolver.openInputStream(from)!!.use { input ->
+            file.outputStream().use { out ->
+                val buf = ByteArray(16 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (ext != "jpg" && total > com.mochyy.mochymusic.ui.screens.profile.ProfileStore.MaxAnimatedPhotoBytes) {
+                        out.close()
+                        file.delete()
+                        return@runCatching null
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
+        }
         file.path
     }.onFailure { Timber.w(it, "Couldn't keep a copy of the profile picture") }.getOrNull()
 

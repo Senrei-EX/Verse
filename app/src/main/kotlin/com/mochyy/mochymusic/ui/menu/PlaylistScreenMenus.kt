@@ -90,19 +90,10 @@ fun LocalPlaylistMenu(
     val database = LocalDatabase.current
     val isYouTubePlaylist = playlist.playlist.browseId != null
     val imported by remember(database, playlist.id) { database.importedPlaylist(playlist.id) }.collectAsState(initial = null)
-    val (sharedPlaylists, canCreateMochyLink) = rememberPlaylistLinkDeps()
-    val mochyUrl = playlist.playlist.remoteId?.let { com.mochyy.mochymusic.social.SharedPlaylists.webUrl(it) }
     val ytUrl = remember(playlist.playlist.browseId, imported) { youtubePlaylistUrl(playlist.playlist.browseId, imported) }
     val externalUrl = remember(imported) { externalPlaylistUrl(imported) }
-    val shareUrl = mochyUrl ?: ytUrl ?: externalUrl
+    val shareUrl = ytUrl ?: externalUrl
     val resync = rememberPlaylistResync(playlist.id, playlist.playlist.browseId, navController, onDismiss)
-    val profileShare = com.mochyy.mochymusic.ui.screens.social.rememberLocalPlaylistProfileShare(
-        playlistId = playlist.id,
-        browseId = playlist.playlist.browseId,
-        remoteId = playlist.playlist.remoteId,
-        title = playlist.playlist.name,
-        cover = playlist.playlist.thumbnailUrl ?: songs.firstOrNull()?.song?.song?.thumbnailUrl,
-    )
     var showAddToPlaylist by remember { mutableStateOf(false) }
     val topSong = remember(songs) {
         songs.minWithOrNull(compareBy({ it.map.position }, { it.map.id }))?.song
@@ -330,26 +321,12 @@ fun LocalPlaylistMenu(
                     )
                 )
 
-                profileShare?.let { add(com.mochyy.mochymusic.ui.screens.social.profileShareItem(it, onDismiss)) }
-
                 if (onCollaborate != null) {
                     add(
                         Material3MenuItemData(
                             title = { Text(stringResource(R.string.playlist_collaborate)) },
                             icon = { Icon(painter = painterResource(R.drawable.group_add), contentDescription = null) },
                             onClick = onCollaborate,
-                        )
-                    )
-                }
-
-                if (playlist.playlist.remoteId != null || canCreateMochyLink) {
-                    add(
-                        copyMochyPlaylistLinkItem(
-                            context = context,
-                            title = playlist.playlist.name,
-                            existingRemoteId = playlist.playlist.remoteId,
-                            onCreateLink = { done -> sharedPlaylists.shareLinkSoon(playlist.id, done) },
-                            onDismiss = onDismiss,
                         )
                     )
                 }

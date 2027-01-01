@@ -177,10 +177,21 @@ fun SetupWizardScreen(
         history.add(if (essentials.hasOne()) Step.TutorialEditor else Step.ModulePack)
     }
 
+    val context = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked ->
         if (picked != null) {
-            lastPickedUri = picked
-            selectedUncroppedUri = picked
+            if (com.mochyy.mochymusic.ui.screens.profile.ProfileStore.isAnimatedImage(context, picked)) {
+                if (com.mochyy.mochymusic.ui.screens.profile.ProfileStore.isWithinAnimatedLimit(context, picked)) {
+                    lastPickedUri = picked
+                    profilePicUri = picked
+                    selectedUncroppedUri = null
+                } else {
+                    com.mochyy.mochymusic.ui.component.TopToaster.error("Animated image must be 10 MB or smaller")
+                }
+            } else {
+                lastPickedUri = picked
+                selectedUncroppedUri = picked
+            }
         }
     }
     fun openPhotoPicker() = photoPicker.launch(
@@ -201,7 +212,6 @@ fun SetupWizardScreen(
     }
 
     // ---- a whole backup from a file: the export from the old app or another phone ----
-    val context = LocalContext.current
     val transfer: TransferViewModel = hiltViewModel()
     val importStep by transfer.import.collectAsState()
     val transferManifest by transfer.manifest.collectAsState()
