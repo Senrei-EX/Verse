@@ -19,7 +19,7 @@
 
     <!-- Mochy Page Sections & Actions -->
     <string name="profile_section_what_to_do">What you want to do?</string>
-    <string name="profile_section_mochy_stuff">About Verse</string>
+    <string name="profile_section_mochy_stuff">Verse</string>
     <string name="profile_listening_stats">Listening stats</string>
     <string name="profile_module_store">Module store</string>
     <string name="profile_version_label">version</string>
@@ -28,7 +28,8 @@
     <string name="profile_app_info_contributors">App info &amp; cool contributors</string>
     <string name="profile_about_verse">About Verse</string>
     <string name="profile_about_verse_subtitle">Personal build · GPL-3.0</string>
-    <string name="about_verse_version">Version %1$s</string>
+    <string name="about_verse_version">Version %1$s · %2$s</string>
+    <string name="about_verse_credits_hint">Credits, license &amp; GPL-3.0</string>
     <string name="about_verse_tagline">A personal music player with direct Music/Verse/Downloaded exports and multi-skin playback.</string>
     <string name="about_verse_based_on">Based on</string>
     <string name="about_verse_credit_mochy">Mochy-Music — core player engine, themes, modules &amp; audio pipeline</string>

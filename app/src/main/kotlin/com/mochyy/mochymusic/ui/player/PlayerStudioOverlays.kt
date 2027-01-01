@@ -32,6 +32,7 @@ import com.mochyy.mochymusic.ui.player.studio.PlayerSelectorOverlay
 import com.mochyy.mochymusic.ui.player.studio.PlayerStudioState
 import com.mochyy.mochymusic.ui.player.studio.StudioCapture
 import com.mochyy.mochymusic.ui.player.studio.StudioEditOverlay
+import com.mochyy.mochymusic.ui.player.studio.VerseSignatureEditOverlay
 import com.mochyy.mochymusic.ui.player.studio.StudioParts
 import com.mochyy.mochymusic.ui.player.studio.StudioSheet
 import com.mochyy.mochymusic.ui.player.studio.StudioSheets
@@ -123,9 +124,9 @@ internal fun PlayerStudioOverlays(
                 if (restyled) onPlayerStyleChange(PlayerStyle.IPOD)
                 studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.IPOD) }
             } else if (playerStyles.getOrNull(focused) == PlayerStyle.BITCHORD) {
-                val restyled = playerStyle != PlayerStyle.BITCHORD
-                if (restyled) onPlayerStyleChange(PlayerStyle.BITCHORD)
-                studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.BITCHORD) }
+                if (playerStyle != PlayerStyle.BITCHORD) onPlayerStyleChange(PlayerStyle.BITCHORD)
+                studio.livePage = focused
+                studio.go(StudioStage.EDIT)
             } else if (playerStyles.getOrNull(focused)?.isBedside == true) {
                 val bedside = playerStyles[focused]
                 val restyled = playerStyle != bedside
@@ -146,6 +147,10 @@ internal fun PlayerStudioOverlays(
             onLockEditTargetChange(lockStyle to moduleStyle)
         },
     )
+
+    if (playerStyle == PlayerStyle.BITCHORD) {
+        VerseSignatureEditOverlay(studio = studio, glassState = morphingGlassState)
+    }
 
     if (playerStyle == PlayerStyle.POSTER || playerStyle == PlayerStyle.IPOD || playerStyle == PlayerStyle.BITCHORD || playerStyle.isBedside) {
         StyleSheets(studio)

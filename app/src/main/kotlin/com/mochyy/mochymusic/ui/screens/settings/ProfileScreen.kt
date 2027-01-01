@@ -16,9 +16,13 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -184,7 +188,6 @@ import com.mochyy.mochymusic.ui.screens.settings.devspace.openDevUrl
 import com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserRoute
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.IdCardAspect
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.ProfileIdCard
-import com.mochyy.mochymusic.ui.screens.social.SocialRoutes
 import com.mochyy.mochymusic.ui.screens.update.SheetPrimaryButton
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
@@ -272,6 +275,8 @@ fun ProfileScreen(navController: NavController) {
 
     // the profile page that opens out of the card (ui/screens/profile)
     val profile = rememberProfileMorphState()
+    val userProfileViewModel: UserProfileViewModel = hiltViewModel()
+    LaunchedEffect(userProfileViewModel) { userProfileViewModel.keepWarm() }
     val profileSheet = LocalProfileSheet.current
     val cardPress = remember { MutableInteractionSource() }
     val cardPressed by cardPress.collectIsPressedAsState()
@@ -897,29 +902,11 @@ fun ProfileScreen(navController: NavController) {
                             Spacer(Modifier.height(26.dp))
                         }
 
-                        val (autoExportOn, setAutoExportOn) = rememberPreference(com.mochyy.mochymusic.constants.AutoExportDownloadsKey, com.mochyy.mochymusic.constants.AutoExportDownloadsDefault)
-                        val (rotateOn, setRotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
-                        val (offlineOn, setOfflineOn) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
-                        val (smartQueueOn, setSmartQueueOn) = rememberPreference(com.mochyy.mochymusic.constants.VerseSmartQueueKey, true)
+                        val (autoExportOn) = rememberPreference(com.mochyy.mochymusic.constants.AutoExportDownloadsKey, com.mochyy.mochymusic.constants.AutoExportDownloadsDefault)
+                        val (rotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
+                        val (offlineOn) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
+                        val (smartQueueOn) = rememberPreference(com.mochyy.mochymusic.constants.VerseSmartQueueKey, true)
                         val offlineCount by remember(database) { database.localSongsByRowIdAsc().map { it.size } }.collectAsState(initial = 0)
-
-                        VerseHubStatusStrip(
-                            offlineCount = offlineCount,
-                            rotateOn = rotateOn,
-                            autoExportOn = autoExportOn,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        VerseQuickTogglesCard(
-                            autoExportOn = autoExportOn,
-                            onAutoExportChange = setAutoExportOn,
-                            rotateOn = rotateOn,
-                            onRotateChange = setRotateOn,
-                            offlineOn = offlineOn,
-                            onOfflineChange = setOfflineOn,
-                            smartQueueOn = smartQueueOn,
-                            onSmartQueueChange = setSmartQueueOn,
-                        )
-                        Spacer(Modifier.height(14.dp))
 
                         val hubContext = LocalContext.current
                         val hubScope = rememberCoroutineScope()
@@ -936,22 +923,11 @@ fun ProfileScreen(navController: NavController) {
                             ).downloadExporter()
                         }
                         val moduleEntries by moduleRegistry.entries.collectAsState()
-                        val healthStats by com.mochyy.mochymusic.modules.VerseProviderHealth.stats.collectAsState()
                         val pausedProviders by com.mochyy.mochymusic.modules.VerseProviderHealth.paused.collectAsState()
                         val audioModules = remember(moduleEntries) {
                             moduleEntries.filter {
                                 com.mochyy.mochymusic.module.ModuleFeature.AudioSource in it.module.adds && it.enabled
                             }
-                        }
-                        if (audioModules.isNotEmpty()) {
-                            VerseProviderHealthCard(
-                                modules = audioModules,
-                                stats = healthStats,
-                                pausedIds = pausedProviders,
-                                onTogglePause = { com.mochyy.mochymusic.modules.VerseProviderHealth.toggleSessionPause(it) },
-                                onReset = { com.mochyy.mochymusic.modules.VerseProviderHealth.clearSession() },
-                            )
-                            Spacer(Modifier.height(14.dp))
                         }
 
                         val backupLauncher = rememberLauncherForActivityResult(
@@ -990,47 +966,128 @@ fun ProfileScreen(navController: NavController) {
                                 }
                             }
                         }
-                        VerseToolsCard(
-                            onScanLocal = {
-                                hubScope.launch {
-                                    val res = downloadExporter.syncLocalFiles()
-                                    val msg = if (res.repaired == 0) {
-                                        hubContext.getString(R.string.verse_hub_scan_done_clean, res.checked)
-                                    } else {
-                                        hubContext.getString(R.string.verse_hub_scan_done_repaired, res.checked, res.repaired)
-                                    }
-                                    com.mochyy.mochymusic.ui.component.TopToaster.show(msg)
-                                }
-                            },
-                            onBackup = { backupLauncher.launch("verse-settings-backup.json") },
-                            onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                            onResetSmartQueue = {
-                                com.mochyy.mochymusic.playback.queues.VerseSmartQueue.resetSession()
-                                com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                    hubContext.getString(R.string.verse_hub_smart_queue_reset_done),
-                                    iconRes = R.drawable.refresh,
-                                )
-                            },
-                        )
-                        Spacer(Modifier.height(24.dp))
+
+                        val activeToggleCount = (if (autoExportOn) 1 else 0) + (if (rotateOn) 1 else 0) + (if (offlineOn) 1 else 0) + (if (smartQueueOn) 1 else 0)
+                        val toggleModeLabel = when {
+                            offlineOn -> stringResource(R.string.verse_hub_offline_mode)
+                            smartQueueOn -> stringResource(R.string.verse_hub_smart_queue)
+                            else -> stringResource(if (rotateOn) R.string.verse_hub_rotate_on else R.string.verse_hub_fixed_order)
+                        }
+                        val pausedCount = audioModules.count { it.id in pausedProviders }
+                        val activeProviderCount = (audioModules.size - pausedCount).coerceAtLeast(0)
+                        val offlineModeSub = if (autoExportOn) "Music/Verse" else stringResource(R.string.verse_hub_cache_only)
 
                         SectionHeading(stringResource(R.string.profile_section_what_to_do))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            ActionTile(
-                                iconRes = R.drawable.settings,
-                                label = stringResource(R.string.profile_open_settings),
-                                onClick = { navController.navigate("mochy_settings") },
-                                modifier = Modifier.weight(1f),
-                            )
-                            ActionTile(
-                                iconRes = R.drawable.stats,
-                                label = stringResource(R.string.profile_listening_stats),
-                                onClick = { navController.navigate("stats") },
-                                modifier = Modifier.weight(1f),
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ActionTile(
+                                    iconRes = R.drawable.settings,
+                                    label = stringResource(R.string.profile_open_settings),
+                                    subtitle = stringResource(R.string.verse_hub_tile_settings_sub),
+                                    onClick = { navController.navigate("mochy_settings") },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ActionTile(
+                                    iconRes = R.drawable.stats,
+                                    label = stringResource(R.string.profile_listening_stats),
+                                    subtitle = stringResource(R.string.verse_hub_tile_stats_sub),
+                                    onClick = { navController.navigate("stats") },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ActionTile(
+                                    iconRes = R.drawable.tune,
+                                    label = stringResource(R.string.verse_hub_tile_quick_toggles),
+                                    subtitle = stringResource(R.string.verse_hub_tile_quick_toggles_sub, activeToggleCount, toggleModeLabel),
+                                    statusDotColor = if (offlineOn) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+                                    onClick = {
+                                        zoomOutState.show(
+                                            buttonBar = { SheetPrimaryButton(text = stringResource(R.string.done), onClick = zoomOutState::dismiss) },
+                                        ) {
+                                            VerseQuickTogglesSheetContent()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ActionTile(
+                                    iconRes = R.drawable.graphic_eq,
+                                    label = stringResource(R.string.verse_hub_tile_provider_health),
+                                    subtitle = stringResource(R.string.verse_hub_tile_provider_health_sub, activeProviderCount, pausedCount),
+                                    statusDotColor = if (pausedCount > 0) Color(0xFFF59E0B) else Color(0xFF34D399),
+                                    onClick = {
+                                        zoomOutState.show(
+                                            buttonBar = { SheetPrimaryButton(text = stringResource(R.string.done), onClick = zoomOutState::dismiss) },
+                                        ) {
+                                            VerseProviderHealthSheetContent(moduleRegistry)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ActionTile(
+                                    iconRes = R.drawable.backup,
+                                    label = stringResource(R.string.verse_hub_tile_tools),
+                                    subtitle = stringResource(R.string.verse_hub_tile_tools_sub),
+                                    onClick = {
+                                        zoomOutState.show(
+                                            buttonBar = { SheetPrimaryButton(text = stringResource(R.string.done), onClick = zoomOutState::dismiss) },
+                                        ) {
+                                            VerseToolsSheetContent(
+                                                onScanLocal = {
+                                                    zoomOutState.dismiss()
+                                                    hubScope.launch {
+                                                        val res = downloadExporter.syncLocalFiles()
+                                                        val msg = if (res.repaired == 0) {
+                                                            hubContext.getString(R.string.verse_hub_scan_done_clean, res.checked)
+                                                        } else {
+                                                            hubContext.getString(R.string.verse_hub_scan_done_repaired, res.checked, res.repaired)
+                                                        }
+                                                        com.mochyy.mochymusic.ui.component.TopToaster.show(msg)
+                                                    }
+                                                },
+                                                onBackup = {
+                                                    zoomOutState.dismiss()
+                                                    backupLauncher.launch("verse-settings-backup.json")
+                                                },
+                                                onRestore = {
+                                                    zoomOutState.dismiss()
+                                                    restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                                },
+                                                onResetSmartQueue = {
+                                                    zoomOutState.dismiss()
+                                                    com.mochyy.mochymusic.playback.queues.VerseSmartQueue.resetSession()
+                                                    com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                                        hubContext.getString(R.string.verse_hub_smart_queue_reset_done),
+                                                        iconRes = R.drawable.refresh,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ActionTile(
+                                    iconRes = R.drawable.download,
+                                    label = stringResource(R.string.verse_hub_tile_offline),
+                                    subtitle = stringResource(R.string.verse_hub_tile_offline_sub, offlineCount, offlineModeSub),
+                                    onClick = { navController.navigate("auto_playlist/downloaded") },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
 
                         val menuState = com.mochyy.mochymusic.ui.component.LocalMenuState.current
@@ -1045,12 +1102,10 @@ fun ProfileScreen(navController: NavController) {
                             )
                             Spacer(Modifier.height(12.dp))
                         }
-                        VersionCard(
-                            hasUpdate = false,
-                            onCardClick = { zoomOutState.showAboutVerseSheet() },
+                        VerseSignatureAboutCard(
+                            obscured = { obscured.value },
+                            onClick = { zoomOutState.showAboutVerseSheet() },
                         )
-                        Spacer(Modifier.height(12.dp))
-                        AboutVerseCard(onClick = { zoomOutState.showAboutVerseSheet() })
                         Spacer(Modifier.height(180.dp))
                     }
                     },
@@ -1148,6 +1203,7 @@ fun ProfileScreen(navController: NavController) {
             photo = photo,
             cardNumber = cardNumber,
             navController = navController,
+            viewModel = userProfileViewModel,
         )
     }
 
@@ -1309,6 +1365,8 @@ private fun ActionTile(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    statusDotColor: Color? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Column(
@@ -1318,27 +1376,59 @@ private fun ActionTile(
             .tactilePressScale(interaction)
             .clip(ProfileCardShape)
             .background(PageCard)
+            .border(0.75.dp, Color.White.copy(alpha = 0.055f), ProfileCardShape)
             .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 18.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = Color(0xFFD8D8D8),
-            modifier = Modifier.size(24.dp),
-        )
-        Text(
-            text = label,
-            style = TextStyle(
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                letterSpacing = (-0.3).sp,
-                color = Color(0xFFEAEAEA),
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = Color(0xFFD8D8D8),
+                modifier = Modifier.size(22.dp),
+            )
+            if (statusDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(statusDotColor),
+                )
+            }
+        }
+        Column {
+            Text(
+                text = label,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    letterSpacing = (-0.3).sp,
+                    color = Color(0xFFEAEAEA),
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.5.sp,
+                        letterSpacing = (-0.1).sp,
+                        color = Color.White.copy(alpha = 0.48f),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -1586,221 +1676,183 @@ private fun UpdatePill(onClick: () -> Unit) {
 }
 
 @Composable
-private fun VerseHubStatusStrip(
-    offlineCount: Int,
-    rotateOn: Boolean,
-    autoExportOn: Boolean,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        VerseStatTile(
-            value = offlineCount.toString(),
-            label = stringResource(R.string.verse_hub_offline_files),
-            modifier = Modifier.weight(1f),
-        )
-        VerseStatTile(
-            value = stringResource(if (rotateOn) R.string.verse_hub_rotate_on else R.string.verse_hub_fixed_order),
-            label = stringResource(R.string.verse_hub_providers),
-            modifier = Modifier.weight(1f),
-        )
-        VerseStatTile(
-            value = if (autoExportOn) "Music/Verse" else stringResource(R.string.verse_hub_cache_only),
-            label = stringResource(R.string.verse_hub_downloads),
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
+private fun VerseQuickTogglesSheetContent() {
+    val (autoExportOn, setAutoExportOn) = rememberPreference(com.mochyy.mochymusic.constants.AutoExportDownloadsKey, com.mochyy.mochymusic.constants.AutoExportDownloadsDefault)
+    val (rotateOn, setRotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
+    val (offlineOn, setOfflineOn) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
+    val (smartQueueOn, setSmartQueueOn) = rememberPreference(com.mochyy.mochymusic.constants.VerseSmartQueueKey, true)
 
-@Composable
-private fun VerseStatTile(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(PageCard)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            text = value,
-            color = Color.White,
+            text = stringResource(R.string.verse_hub_tile_quick_toggles),
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            fontSize = 20.sp,
+            color = Color.White,
         )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            color = Color.White.copy(alpha = 0.55f),
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF1A1A1D))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            VerseQuickToggleRow(
+                title = stringResource(R.string.verse_hub_auto_export),
+                subtitle = stringResource(R.string.verse_hub_auto_export_desc),
+                checked = autoExportOn,
+                onCheckedChange = setAutoExportOn,
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            VerseQuickToggleRow(
+                title = stringResource(R.string.verse_hub_rotate),
+                subtitle = stringResource(R.string.verse_hub_rotate_desc),
+                checked = rotateOn,
+                onCheckedChange = setRotateOn,
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            VerseQuickToggleRow(
+                title = stringResource(R.string.verse_hub_offline_mode),
+                subtitle = stringResource(R.string.verse_hub_offline_mode_desc),
+                checked = offlineOn,
+                onCheckedChange = setOfflineOn,
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            VerseQuickToggleRow(
+                title = stringResource(R.string.verse_hub_smart_queue),
+                subtitle = stringResource(R.string.verse_hub_smart_queue_desc),
+                checked = smartQueueOn,
+                onCheckedChange = setSmartQueueOn,
+            )
+        }
     }
 }
 
 @Composable
-private fun VerseQuickTogglesCard(
-    autoExportOn: Boolean,
-    onAutoExportChange: (Boolean) -> Unit,
-    rotateOn: Boolean,
-    onRotateChange: (Boolean) -> Unit,
-    offlineOn: Boolean,
-    onOfflineChange: (Boolean) -> Unit,
-    smartQueueOn: Boolean,
-    onSmartQueueChange: (Boolean) -> Unit,
+private fun VerseProviderHealthSheetContent(
+    moduleRegistry: com.mochyy.mochymusic.modules.ModuleRegistry,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(PageCard)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.verse_hub_quick_toggles),
-            color = Color.White.copy(alpha = 0.55f),
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            letterSpacing = 0.4.sp,
-        )
-        VerseQuickToggleRow(
-            title = stringResource(R.string.verse_hub_auto_export),
-            subtitle = stringResource(R.string.verse_hub_auto_export_desc),
-            checked = autoExportOn,
-            onCheckedChange = onAutoExportChange,
-        )
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
-        VerseQuickToggleRow(
-            title = stringResource(R.string.verse_hub_rotate),
-            subtitle = stringResource(R.string.verse_hub_rotate_desc),
-            checked = rotateOn,
-            onCheckedChange = onRotateChange,
-        )
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
-        VerseQuickToggleRow(
-            title = stringResource(R.string.verse_hub_offline_mode),
-            subtitle = stringResource(R.string.verse_hub_offline_mode_desc),
-            checked = offlineOn,
-            onCheckedChange = onOfflineChange,
-        )
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
-        VerseQuickToggleRow(
-            title = stringResource(R.string.verse_hub_smart_queue),
-            subtitle = stringResource(R.string.verse_hub_smart_queue_desc),
-            checked = smartQueueOn,
-            onCheckedChange = onSmartQueueChange,
-        )
+    val moduleEntries by moduleRegistry.entries.collectAsState()
+    val stats by com.mochyy.mochymusic.modules.VerseProviderHealth.stats.collectAsState()
+    val pausedIds by com.mochyy.mochymusic.modules.VerseProviderHealth.paused.collectAsState()
+    val audioModules = remember(moduleEntries) {
+        moduleEntries.filter {
+            com.mochyy.mochymusic.module.ModuleFeature.AudioSource in it.module.adds && it.enabled
+        }
     }
-}
 
-@Composable
-private fun VerseProviderHealthCard(
-    modules: List<com.mochyy.mochymusic.modules.ModuleEntry>,
-    stats: Map<String, com.mochyy.mochymusic.modules.VerseProviderHealth.Stat>,
-    pausedIds: Set<String>,
-    onTogglePause: (String) -> Unit,
-    onReset: () -> Unit,
-) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(PageCard)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = stringResource(R.string.verse_hub_provider_health),
-                color = Color.White.copy(alpha = 0.55f),
+                text = stringResource(R.string.verse_hub_tile_provider_health),
                 fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                letterSpacing = 0.4.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = Color.White,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = stringResource(R.string.verse_hub_provider_reset),
-                color = Color.White.copy(alpha = 0.72f),
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onReset)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-        modules.forEachIndexed { index, entry ->
-            if (index > 0) {
-                Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
-            }
-            val stat = stats[entry.id]
-            val paused = entry.id in pausedIds
-            val statusText = if (stat == null) {
-                stringResource(R.string.verse_hub_provider_no_activity)
-            } else {
-                buildString {
-                    append("\u2713 ${stat.successes}  \u2715 ${stat.failures}")
-                    stat.lastLabel?.takeIf { it.isNotBlank() }?.let { append("  \u2022  $it") }
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                    Text(
-                        text = entry.module.info.name,
-                        color = if (paused) Color.White.copy(alpha = 0.48f) else Color.White,
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = statusText,
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontFamily = InterFontFamily,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
+            if (audioModules.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.verse_hub_provider_reset),
+                    color = Color(0xFF38BDF8),
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (paused) Color(0xFFF59E0B).copy(alpha = 0.22f)
-                            else Color(0xFF34D399).copy(alpha = 0.20f),
-                        )
-                        .clickable { onTogglePause(entry.id) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        text = stringResource(if (paused) R.string.verse_hub_provider_paused else R.string.verse_hub_provider_active),
-                        color = if (paused) Color(0xFFFBBF24) else Color(0xFF34D399),
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                    )
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { com.mochyy.mochymusic.modules.VerseProviderHealth.clearSession() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (audioModules.isEmpty()) {
+            Text(
+                text = stringResource(R.string.verse_no_other_provider),
+                color = Color.White.copy(alpha = 0.55f),
+                fontFamily = InterFontFamily,
+                fontSize = 13.5.sp,
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF1A1A1D))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                audioModules.forEachIndexed { index, entry ->
+                    if (index > 0) {
+                        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+                    }
+                    val stat = stats[entry.id]
+                    val paused = entry.id in pausedIds
+                    val statusText = if (stat == null) {
+                        stringResource(R.string.verse_hub_provider_no_activity)
+                    } else {
+                        buildString {
+                            append("\u2713 ${stat.successes}  \u2715 ${stat.failures}")
+                            stat.lastLabel?.takeIf { it.isNotBlank() }?.let { append("  \u2022  $it") }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = entry.module.info.name,
+                                color = if (paused) Color.White.copy(alpha = 0.48f) else Color.White,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = statusText,
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontFamily = InterFontFamily,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (paused) Color(0xFFF59E0B).copy(alpha = 0.22f)
+                                    else Color(0xFF34D399).copy(alpha = 0.20f),
+                                )
+                                .clickable { com.mochyy.mochymusic.modules.VerseProviderHealth.toggleSessionPause(entry.id) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(if (paused) R.string.verse_hub_provider_paused else R.string.verse_hub_provider_active),
+                                color = if (paused) Color(0xFFFBBF24) else Color(0xFF34D399),
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1808,7 +1860,7 @@ private fun VerseProviderHealthCard(
 }
 
 @Composable
-private fun VerseToolsCard(
+private fun VerseToolsSheetContent(
     onScanLocal: () -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
@@ -1817,46 +1869,244 @@ private fun VerseToolsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(PageCard)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            text = stringResource(R.string.verse_hub_tools),
-            color = Color.White.copy(alpha = 0.55f),
+            text = stringResource(R.string.verse_hub_tile_tools),
             fontFamily = InterFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            letterSpacing = 0.4.sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            color = Color.White,
         )
-        VerseToolRow(
-            iconRes = R.drawable.sync,
-            title = stringResource(R.string.verse_hub_scan_local),
-            subtitle = stringResource(R.string.verse_hub_scan_local_desc),
-            onClick = onScanLocal,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF1A1A1D))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            VerseToolRow(
+                iconRes = R.drawable.sync,
+                title = stringResource(R.string.verse_hub_scan_local),
+                subtitle = stringResource(R.string.verse_hub_scan_local_desc),
+                onClick = onScanLocal,
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            VerseToolRow(
+                iconRes = R.drawable.backup,
+                title = stringResource(R.string.verse_hub_backup_settings),
+                subtitle = stringResource(R.string.verse_hub_backup_settings_desc),
+                onClick = onBackup,
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            VerseToolRow(
+                iconRes = R.drawable.restore,
+                title = stringResource(R.string.verse_hub_restore_settings),
+                subtitle = stringResource(R.string.verse_hub_restore_settings_desc),
+                onClick = onRestore,
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            VerseToolRow(
+                iconRes = R.drawable.refresh,
+                title = stringResource(R.string.verse_hub_smart_queue_reset),
+                subtitle = stringResource(R.string.verse_hub_smart_queue_reset_desc),
+                onClick = onResetSmartQueue,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerseSignatureAboutCard(
+    obscured: () -> Boolean,
+    onClick: () -> Unit,
+) {
+    val version = remember { parseVersionDisplay(BuildConfig.VERSION_NAME) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val ampBoost by animateFloatAsState(
+        targetValue = if (pressed) 1.48f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
+        label = "waveBoost",
+    )
+    val watermarkMeasurer = rememberTextMeasurer()
+    val isObscured = obscured()
+    val wavePhase = if (!isObscured) {
+        val transition = rememberInfiniteTransition(label = "verseCardWave")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "wavePhase",
         )
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
-        VerseToolRow(
-            iconRes = R.drawable.backup,
-            title = stringResource(R.string.verse_hub_backup_settings),
-            subtitle = stringResource(R.string.verse_hub_backup_settings_desc),
-            onClick = onBackup,
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+    val sheenProgress = if (!isObscured) {
+        val transition = rememberInfiniteTransition(label = "verseCardSheen")
+        transition.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.45f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "sheenProgress",
         )
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
-        VerseToolRow(
-            iconRes = R.drawable.restore,
-            title = stringResource(R.string.verse_hub_restore_settings),
-            subtitle = stringResource(R.string.verse_hub_restore_settings_desc),
-            onClick = onRestore,
-        )
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
-        VerseToolRow(
-            iconRes = R.drawable.refresh,
-            title = stringResource(R.string.verse_hub_smart_queue_reset),
-            subtitle = stringResource(R.string.verse_hub_smart_queue_reset_desc),
-            onClick = onResetSmartQueue,
-        )
+    } else {
+        remember { mutableFloatStateOf(-0.5f) }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactilePressScale(interaction)
+            .clip(ProfileCardShape)
+            .background(PageCard)
+            .border(0.75.dp, Color.White.copy(alpha = 0.085f), ProfileCardShape)
+            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
+            .clipToBounds(),
+    ) {
+        val k = widthScale(maxWidth.value)
+        val watermarkSizeSp = figureSp(176f * k)
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawWithCache {
+                    val layout = watermarkMeasurer.measure(
+                        text = version.major,
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.Black,
+                            fontSize = watermarkSizeSp,
+                            letterSpacing = (-10f * k).sp,
+                            color = Color.White.copy(alpha = 0.045f),
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        softWrap = false,
+                        maxLines = 1,
+                    )
+                    val wx = size.width * 0.62f
+                    val wy = size.height * 0.14f - layout.size.height * 0.14f
+                    val wavePath1 = Path()
+                    val wavePath2 = Path()
+                    val stroke1 = Stroke(width = 1.4.dp.toPx())
+                    val stroke2 = Stroke(width = 1.0.dp.toPx())
+                    onDrawBehind {
+                        drawText(layout, topLeft = Offset(wx, wy))
+                        // Subtle flowing acoustic waves across lower half
+                        val phase = wavePhase.value
+                        val boost = ampBoost
+                        val baseY = size.height * 0.78f
+                        val steps = 36
+                        wavePath1.reset()
+                        wavePath2.reset()
+                        for (i in 0..steps) {
+                            val t = i.toFloat() / steps
+                            val x = t * size.width
+                            val env = sin(t * PI).toFloat()
+                            val y1 = baseY + sin(t * 7.2f + phase) * 8.dp.toPx() * env * boost
+                            val y2 = baseY + 6.dp.toPx() + sin(t * 5.6f - phase * 1.15f + 1.1f) * 6.dp.toPx() * env * boost
+                            if (i == 0) {
+                                wavePath1.moveTo(x, y1)
+                                wavePath2.moveTo(x, y2)
+                            } else {
+                                wavePath1.lineTo(x, y1)
+                                wavePath2.lineTo(x, y2)
+                            }
+                        }
+                        drawPath(wavePath1, color = Color.White.copy(alpha = 0.11f), style = stroke1)
+                        drawPath(wavePath2, color = Color.White.copy(alpha = 0.065f), style = stroke2)
+
+                        // Soft diagonal specular sheen
+                        val p = sheenProgress.value
+                        val sx = size.width * p
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.055f), Color.Transparent),
+                                start = Offset(sx - size.width * 0.22f, 0f),
+                                end = Offset(sx + size.width * 0.22f, size.height),
+                            ),
+                        )
+                    }
+                }
+                .padding(horizontal = 22.dp, vertical = 20.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_mochy_mark),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(width = 18.dp, height = 19.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            letterSpacing = (-0.2).sp,
+                            color = Color(0xFFD6D6D6),
+                        ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.085f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = BuildConfig.VERSION_CODENAME,
+                            style = TextStyle(
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.5.sp,
+                                letterSpacing = 0.2.sp,
+                                color = Color.White.copy(alpha = 0.88f),
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = version.semver,
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = figureSp(40f * k),
+                        lineHeight = figureSp(42f * k),
+                        letterSpacing = (-1.6).sp,
+                        color = Color.White,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.about_verse_credits_hint),
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.52f),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -2032,7 +2282,7 @@ private fun PopupSheetState.showAboutVerseSheet() {
                         color = Color.White,
                     )
                     Text(
-                        text = stringResource(R.string.about_verse_version, BuildConfig.VERSION_NAME),
+                        text = stringResource(R.string.about_verse_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODENAME),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.5.sp,
                         color = Color(0xFFA0A0A0),
@@ -2148,68 +2398,6 @@ private fun DeveloperCard(onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-@Composable
-private fun SocialsTile(onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(94.dp)
-            .tactilePressScale(interaction)
-            .clip(ProfileCardShape)
-            .background(PageCard)
-            .drawWithCache {
-                val topStar = buildRoundedStarPath(
-                    center = Offset(size.width * 0.67f, size.height * 0.14f),
-                    outerRadius = size.height * 0.56f,
-                    innerRadius = size.height * 0.27f,
-                    rotationDeg = -18f,
-                )
-                val bottomStar = buildRoundedStarPath(
-                    center = Offset(size.width * 0.90f, size.height * 0.88f),
-                    outerRadius = size.height * 0.62f,
-                    innerRadius = size.height * 0.30f,
-                    rotationDeg = 18f,
-                )
-                onDrawBehind {
-                    drawPath(topStar, color = Color(0xFF3A3522))
-                    drawPath(bottomStar, color = Color(0xFF3A3522))
-                }
-            }
-            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 18.dp),
-    ) {
-        Column(modifier = Modifier.align(Alignment.CenterStart)) {
-            Text(
-                text = stringResource(R.string.profile_socials_eyebrow),
-                style = TextStyle(
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    letterSpacing = (-0.2).sp,
-                    color = Color(0xFF9A9A9A),
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.profile_socials_title),
-                style = TextStyle(
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp,
-                    lineHeight = 27.sp,
-                    letterSpacing = (-0.6).sp,
-                    color = Color.White,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 

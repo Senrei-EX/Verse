@@ -83,7 +83,7 @@
     <string name="final_playlist_style_flow">Flow</string>
     <string name="final_playlist_style_minimal">Minimal</string>
     <string name="final_player_style_flagship">Flagship</string>
-    <string name="final_player_style_bitchord">BitChord</string>
+    <string name="final_player_style_bitchord">Verse Signature</string>
     <string name="final_player_style_ipod">iPod</string>
     <string name="final_player_style_poster">Poster</string>
     <string name="final_player_style_timeline">Timeline</string>
@@ -222,8 +222,8 @@
     <string name="final_settings_search_provider_order">Provider order</string>
     <string name="final_settings_search_page_module_manager">Module Manager</string>
 
-    <!-- BitChord Studio Editor options -->
-    <string name="ps_bitchord_title">BitChord</string>
+    <!-- Verse Signature Studio Editor options -->
+    <string name="ps_bitchord_title">Verse Signature</string>
     <string name="ps_bitchord_cover_caption">Cover style</string>
     <string name="ps_bitchord_cover_fullbleed">Full-bleed</string>
     <string name="ps_bitchord_cover_fullbleed_desc">Edge-to-edge top cover dissolving into the backdrop</string>
@@ -245,7 +245,7 @@
     <string name="ps_bitchord_lyrics_off_desc">Hide lyrics preview above the scrubber</string>
     <string name="ps_bitchord_like_caption">Like button</string>
     <string name="ps_bitchord_like_star">Star</string>
-    <string name="ps_bitchord_like_star_desc">BitChord &amp; Apple Music star glyph</string>
+    <string name="ps_bitchord_like_star_desc">Minimal star glyph inspired by Apple Music</string>
     <string name="ps_bitchord_like_heart">Heart</string>
     <string name="ps_bitchord_like_heart_desc">Classic heart icon with rose highlight</string>
     <string name="ps_bitchord_vibrant">Vibrant chrome</string>
@@ -330,7 +330,7 @@
     <string name="verse_hub_scan_done_clean">Checked %1$d local files — all intact</string>
     <string name="verse_hub_scan_done_repaired">Checked %1$d files — repaired %2$d missing entries</string>
     <string name="verse_hub_backup_settings">Backup Verse settings</string>
-    <string name="verse_hub_backup_settings_desc">Export BitChord, gestures, providers &amp; export config to JSON</string>
+    <string name="verse_hub_backup_settings_desc">Export Verse Signature, gestures, providers &amp; export config to JSON</string>
     <string name="verse_hub_restore_settings">Restore Verse settings</string>
     <string name="verse_hub_restore_settings_desc">Import a saved Verse JSON backup</string>
     <string name="verse_hub_backup_ok">Saved %1$d Verse settings to backup</string>
@@ -403,4 +403,28 @@
     <string name="verse_lyrics_sync_reset">Reset</string>
     <string name="verse_lib_forgotten_gems">Forgotten gems</string>
     <string name="verse_device_eq_applied">EQ profile restored for %1$s</string>
+    <!-- Verse v1.1.4 Open Hub 2x3 tiles & Verse Signature live studio editor -->
+    <string name="verse_hub_tile_settings_sub">App &amp; audio prefs</string>
+    <string name="verse_hub_tile_stats_sub">History &amp; top charts</string>
+    <string name="verse_hub_tile_quick_toggles">Quick toggles</string>
+    <string name="verse_hub_tile_quick_toggles_sub">%1$d on · %2$s</string>
+    <string name="verse_hub_tile_provider_health">Provider health</string>
+    <string name="verse_hub_tile_provider_health_sub">%1$d active · %2$d paused</string>
+    <string name="verse_hub_tile_tools">Verse tools</string>
+    <string name="verse_hub_tile_tools_sub">Backup, restore &amp; sync</string>
+    <string name="verse_hub_tile_offline">Offline library</string>
+    <string name="verse_hub_tile_offline_sub">%1$d tracks · %2$s</string>
+    <string name="ps_verse_edit_hint">Tap a part to edit</string>
+    <string name="ps_verse_zone_cover">Cover &amp; Handle</string>
+    <string name="ps_verse_zone_lyrics">Info &amp; Lyrics</string>
+    <string name="ps_verse_zone_controls">Controls</string>
+    <string name="ps_verse_pill_backdrop">Backdrop</string>
+    <string name="ps_verse_pill_gestures">Gestures</string>
+    <string name="ps_verse_canvas">Animated canvas</string>
+    <string name="ps_verse_canvas_desc">Looping motion artwork on full cover</string>
+    <string name="ps_verse_cover_card_short">Card</string>
+    <string name="ps_verse_cover_square_short">1:1 Square</string>
+    <string name="ps_verse_bg_mesh_short">Mesh</string>
+    <string name="ps_verse_bg_blur_short">Blur</string>
+    <string name="ps_verse_bg_black_short">OLED</string>
 </resources>

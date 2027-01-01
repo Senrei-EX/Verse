@@ -204,8 +204,10 @@ internal data class WebModuleManifest(
     /** brings effects for the mixer */
     val bringsAudio: Boolean get() = audio != null
 
-    // a manifest that lists nothing is an audio source, that's what most services of this kind are
-    val playsSongs: Boolean get() = (resourceNames.isEmpty() && !changesLook && !bringsAudio) || "search" in resourceNames
+    // a manifest that lists nothing is an audio source; BitChord addons may list "catalog" or "stream" instead of "search"
+    val playsSongs: Boolean
+        get() = (resourceNames.isEmpty() && !changesLook && !bringsAudio) ||
+            "search" in resourceNames || "catalog" in resourceNames || "stream" in resourceNames
 
     val hasLyrics: Boolean get() = "lyrics" in resourceNames
 
@@ -229,16 +231,60 @@ internal data class WebModuleManifest(
         private val SiteKeys = listOf("start_url", "display", "short_name", "icons")
         private val ModuleKeys = listOf("resources", "look", "player", "players", "lockScreen", "lockScreens", "bar", "mini", "font", "pages", "actions", "glass", "floating", "background", "appBackground", "sheet", "menu", "theme", "overlay", "opening", "audio")
 
-        // people paste the manifest's own link as often as the service's, both end up as the service's base
+        // people paste the manifest's own link (or bitchord:// / stremio:// addon links) as often as the service's; keep query tokens intact
         fun baseOf(link: String): String? {
             var text = link.trim()
             if (text.isEmpty()) return null
-            // a server on this phone (termux) or at a home network address almost never has https, so a bare one means plain http
-            if (!text.contains("://")) text = if (looksLocal(text)) "http://$text" else "https://$text"
+            // normalize bitchord:// and stremio:// addon deep-links to http (local) or https (remote)
+            if (text.startsWith("bitchord://", ignoreCase = true) || text.startsWith("stremio://", ignoreCase = true)) {
+                val rest = text.substringAfter("://")
+                text = if (looksLocal(rest)) "http://$rest" else "https://$rest"
+            } else if (!text.contains("://")) {
+                // a server on this phone (termux) or at a home network address almost never has https, so a bare one means plain http
+                text = if (looksLocal(text)) "http://$text" else "https://$text"
+            }
             val uri = runCatching { URI(text) }.getOrNull() ?: return null
             if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return null
-            val path = uri.path.orEmpty().replace(Regex("/[^/]*\\.json$"), "").trimEnd('/')
-            return URI(uri.scheme, uri.userInfo, uri.host, uri.port, path, null, null).toString().trimEnd('/')
+            val path = uri.path.orEmpty().replace(Regex("/[^/]*\\.json$", RegexOption.IGNORE_CASE), "").trimEnd('/')
+            val query = uri.rawQuery?.takeIf { it.isNotBlank() }
+            return URI(uri.scheme, uri.userInfo, uri.host, uri.port, path, query, null).toString().trimEnd('/')
+        }
+
+        fun basePathOf(base: String): String = base.substringBefore('?').trimEnd('/')
+
+        fun baseQueryOf(base: String): String = base.substringAfter('?', "")
+
+        /** joins [path] onto [base] while cleanly merging [extraQuery] with any query tokens embedded in [base] */
+        fun endpointUrl(base: String, path: String, extraQuery: String = ""): String {
+            val cleanBase = basePathOf(base)
+            val cleanPath = path.trimStart('/')
+            val baseQ = baseQueryOf(base).trim('&')
+            val extraQ = extraQuery.trim('&')
+            val merged = listOf(extraQ, baseQ).filter { it.isNotBlank() }.joinToString("&")
+            return if (merged.isEmpty()) "$cleanBase/$cleanPath" else "$cleanBase/$cleanPath?$merged"
+        }
+
+        /** returns the manifest URL to fetch, keeping custom *.json paths (e.g. /addon.json?token=...) when explicitly given */
+        fun manifestUrlOf(base: String, originalLink: String? = null): String {
+            val raw = originalLink?.trim().orEmpty()
+            if (raw.isNotEmpty()) {
+                val normalized = when {
+                    raw.startsWith("bitchord://", ignoreCase = true) || raw.startsWith("stremio://", ignoreCase = true) -> {
+                        val rest = raw.substringAfter("://")
+                        if (looksLocal(rest)) "http://$rest" else "https://$rest"
+                    }
+                    !raw.contains("://") -> if (looksLocal(raw)) "http://$raw" else "https://$raw"
+                    else -> raw
+                }
+                val uri = runCatching { URI(normalized) }.getOrNull()
+                val p = uri?.path.orEmpty()
+                if (uri != null && uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() &&
+                    Regex("/[^/]+\\.json$", RegexOption.IGNORE_CASE).containsMatchIn(p)
+                ) {
+                    return URI(uri.scheme, uri.userInfo, uri.host, uri.port, p, uri.rawQuery, null).toString()
+                }
+            }
+            return endpointUrl(base, "manifest.json")
         }
 
         // localhost, 127.0.0.1 or a private ipv4 address (10.x, 172.16-31.x, 192.168.x, tailscale's 100.64-127.x) at the start of a bare link

@@ -1,21 +1,25 @@
-// tapping the id card morphs cleanly into socials: the mochy page zooms away while the card's photo and name fly right onto your social profile
+// tapping the id card morphs cleanly into the local profile page: the hub zooms away while the card's photo, name and tag fly right onto your profile
 
 package com.mochyy.mochymusic.ui.screens.profile
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +29,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -37,7 +43,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,21 +55,17 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.mochyy.mochymusic.di.SocialsEntryPoint
-import com.mochyy.mochymusic.social.SocialAccount
+import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.ui.component.HomeContentInset
-import com.mochyy.mochymusic.ui.component.LocalMenuState
 import com.mochyy.mochymusic.ui.motion.spring
 import com.mochyy.mochymusic.ui.screens.recap.Emphasized
 import com.mochyy.mochymusic.ui.screens.recap.lerpF
 import com.mochyy.mochymusic.ui.screens.recap.recapDots
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.IdCardAnchors
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.idCardName
-import com.mochyy.mochymusic.ui.screens.social.SocialsContent
-import com.mochyy.mochymusic.ui.screens.together.showListenTogetherSheet
 import com.mochyy.mochymusic.ui.theme.CircleShape
-import com.mochyy.mochymusic.ui.theme.InterFontFamily
-import dagger.hilt.android.EntryPointAccessors
+import com.mochyy.mochymusic.ui.utils.stableSystemBars
+import com.mochyy.mochymusic.viewmodels.UserProfileViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -84,15 +87,6 @@ private const val RevealCardStep = 0.03f
 private const val RevealLength = 0.5f
 
 private val ProfileDots = Color(0xFF181818)
-
-private val SocialFlyingNameStyle = TextStyle(
-    fontFamily = InterFontFamily,
-    fontWeight = FontWeight.Bold,
-    fontSize = 34.sp,
-    lineHeight = 34.sp * 1.12f,
-    letterSpacing = (-0.045).em,
-    color = Color.White,
-)
 
 @Stable
 internal class ProfileMorphState(private val scope: CoroutineScope, startOpen: Boolean) {
@@ -292,7 +286,7 @@ internal fun Modifier.landedOnly(state: ProfileMorphState): Modifier = graphicsL
     alpha = if (state.isOpen) 1f else 0f
 }
 
-// hosts socials directly over the mochy page with the exact id card morph animation
+// hosts the local profile page directly over Open Hub with the exact id card morph animation
 @Composable
 internal fun ProfileMorphHost(
     state: ProfileMorphState,
@@ -300,20 +294,14 @@ internal fun ProfileMorphHost(
     photo: Any?,
     cardNumber: String,
     navController: NavController,
+    viewModel: UserProfileViewModel,
 ) {
-    val context = LocalContext.current
-    val menuState = LocalMenuState.current
-    val socials = remember { EntryPointAccessors.fromApplication(context.applicationContext, SocialsEntryPoint::class.java).socials() }
-    val account by socials.account.collectAsState()
-    val (simulateFork) = com.mochyy.mochymusic.utils.rememberPreference(com.mochyy.mochymusic.constants.SimulateForkKey, false)
-    val officialAllowed = remember(context) { com.mochyy.mochymusic.modules.browser.StoreSignature.isOfficial(context) } && !simulateFork
-    val signedIn = if (officialAllowed) account as? SocialAccount.SignedIn else null
-
-    SideEffect { state.expectFlyingTargets = signedIn != null }
+    SideEffect { state.expectFlyingTargets = true }
 
     val active by remember(state) { derivedStateOf { state.isActive } }
     if (!active) return
 
+    val statusBarTop = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding()
     ProfileBackHandler(state)
     BoxWithConstraints(
         modifier = Modifier
@@ -321,20 +309,40 @@ internal fun ProfileMorphHost(
             .onPlaced { state.target.root = it }
             .pointerInput(Unit) {},
     ) {
-        val displayName = signedIn?.me?.name?.takeIf { it.isNotBlank() } ?: idCardName(username)
-        val displayPhoto: Any? = photo ?: signedIn?.me?.avatar
+        val displayName = idCardName(username)
+        val nameStyle = ProfileNameStyle
         val nameMaxWidth = maxWidth - HomeContentInset * 2
 
-        ProfileBackdrop(state, dots = signedIn != null)
-        SocialsContent(
+        ProfileBackdrop(state, dots = true)
+        UserProfilePage(
+            state = state,
+            username = username,
+            photo = photo,
+            cardNumber = cardNumber,
+            nameStyle = nameStyle,
             navController = navController,
-            onListenTogether = { local -> menuState.showListenTogetherSheet(local, navController) },
-            onClose = { state.close() },
-            morphState = state,
+            viewModel = viewModel,
         )
-        if (signedIn != null) {
-            FlyingParts(state, displayName, displayPhoto, cardNumber, nameMaxWidth)
+        // Subtle top-left back circle so users can dismiss by tap in addition to system back
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = HomeContentInset, top = statusBarTop + 12.dp)
+                .size(38.dp)
+                .graphicsLayer { alpha = state.content.value }
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f))
+                .clickable { state.close() },
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.arrow_back),
+                contentDescription = stringResource(R.string.back_button_desc),
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
         }
+        FlyingParts(state, displayName, photo, cardNumber, nameStyle, nameMaxWidth)
     }
 }
 
@@ -356,13 +364,14 @@ private fun ProfileBackdrop(state: ProfileMorphState, dots: Boolean) {
     )
 }
 
-// copies that fly between the id card and your social profile while sharing the card's takeoff tilt
+// copies that fly between the id card and the local profile page while sharing the card's takeoff tilt
 @Composable
 private fun FlyingParts(
     state: ProfileMorphState,
     name: String,
     photo: Any?,
     cardNumber: String,
+    nameStyle: TextStyle,
     nameMaxWidth: Dp,
 ) {
     LaunchedEffect(photo) { if (photo == null) state.flyingPhotoReady = true }
@@ -381,7 +390,7 @@ private fun FlyingParts(
     ) {
         Box(
             modifier = Modifier
-                .size(124.dp)
+                .size(ProfilePhotoSize)
                 .graphicsLayer { flyPhoto(state) }
                 .background(ProfilePhotoGrey),
         ) {
@@ -398,7 +407,7 @@ private fun FlyingParts(
         }
         Text(
             text = name,
-            style = SocialFlyingNameStyle,
+            style = nameStyle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { state.flyingNameLayout = it },
@@ -408,7 +417,6 @@ private fun FlyingParts(
                     flyText(state, state.name.value, state.card.name, state.card.nameLayout, state.target.name, state.target.nameLayout, state.flyingNameLayout, leadX = true)
                 },
         )
-        // dissolves the card number cleanly at takeoff since the social profile doesn't show usr#
         Text(
             text = profileTag(cardNumber),
             style = ProfileTagStyle,
@@ -416,7 +424,7 @@ private fun FlyingParts(
             softWrap = false,
             onTextLayout = { state.flyingNumberLayout = it },
             modifier = Modifier.graphicsLayer {
-                dissolveCardNumber(state, state.card.number, state.card.numberLayout, state.flyingNumberLayout)
+                flyText(state, state.number.value, state.card.number, state.card.numberLayout, state.target.number, state.target.numberLayout, state.flyingNumberLayout, leadX = false)
             },
         )
     }

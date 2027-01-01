@@ -36,7 +36,9 @@ internal object ModuleTraffic {
         val key = "$id:" + digest.joinToString("") { "%02x".format(it) }
         val denied = prefs?.getStringSet("deny:$key", null).orEmpty().toSet()
         val extra = if (legacy) prefs?.getStringSet("allow:$key", null).orEmpty().toSet() else emptySet()
-        val allowAllHttps = prefs?.getBoolean("allow_all:$key", false) == true
+        val hasAllowAllPref = prefs?.contains("allow_all:$key") == true
+        // User-added web addons without an explicit "domains" list commonly return HTTPS audio CDNs; allow those safely by default
+        val allowAllHttps = if (hasAllowAllPref) prefs?.getBoolean("allow_all:$key", false) == true else legacy
         if (grants[id]?.key != key) history.remove(id)
         grants[id] = Policy(hosts, key, legacy, script, denied, extra, allowAllHttps)
         pending.remove(id)

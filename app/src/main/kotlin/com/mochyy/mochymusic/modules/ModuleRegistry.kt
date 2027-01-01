@@ -590,16 +590,25 @@ class ModuleRegistry @Inject constructor(
             local -> ModuleUrlGuard.Reach.LocalNetwork
             else -> ModuleUrlGuard.Reach.Public
         }
-        if (!ModuleUrlGuard.isSafeRemoteUrl(base, reach = reach)) return@withContext LinkCheck.NotALink
+        if (!ModuleUrlGuard.isSafeRemoteUrl(WebModuleManifest.basePathOf(base), reach = reach)) return@withContext LinkCheck.NotALink
+        val primaryManifest = WebModuleManifest.manifestUrlOf(base, originalLink = link)
+        val fallbackManifest = WebModuleManifest.endpointUrl(base, "manifest.json")
         val text = runCatching {
-            ModuleUrlGuard.fetchCappedText(clientFor(reach), "$base/manifest.json", MaxManifestBytes, reach, updating) ?: throw IOException("blocked")
+            ModuleUrlGuard.fetchCappedText(clientFor(reach), primaryManifest, MaxManifestBytes, reach, updating)
+                ?: if (fallbackManifest != primaryManifest) {
+                    ModuleUrlGuard.fetchCappedText(clientFor(reach), fallbackManifest, MaxManifestBytes, reach, updating)
+                } else {
+                    null
+                }
+                ?: throw IOException("blocked")
         }.getOrElse { return@withContext LinkCheck.Unreachable }
         if (WebModuleManifest.isWebsite(text)) return@withContext LinkCheck.Website
         val manifest = WebModuleManifest.parse(text) ?: return@withContext LinkCheck.NotAModule
         val found = WebModule(base, manifest, context.resources)
         if (found.adds.isEmpty()) return@withContext LinkCheck.NotAModule
         LinkCheck.Ready(
-            base, text, found.info.name, found.adds, alreadyAdded = module(found.info.id) != null, from = base.substringAfter("://"),
+            base, text, found.info.name, found.adds, alreadyAdded = module(found.info.id) != null,
+            from = WebModuleManifest.basePathOf(base).substringAfter("://"),
             source = ModuleSource.Link(base, ModuleUpdates.fingerprint(text)),
             localNetwork = local,
             phonePort = phonePort,

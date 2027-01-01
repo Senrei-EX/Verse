@@ -31,6 +31,7 @@ import com.mochyy.mochymusic.module.TrackMetadata
 import com.mochyy.mochymusic.module.TrackQuery
 import com.mochyy.mochymusic.modules.DeviceDecoders
 import com.mochyy.mochymusic.modules.security.ModuleNetworkAccess
+import com.mochyy.mochymusic.modules.security.ModuleSanitizer
 import com.mochyy.mochymusic.modules.skin.ModuleSkin
 import com.mochyy.mochymusic.modules.skin.SkinGlass
 import com.mochyy.mochymusic.modules.skin.SkinParser
@@ -179,7 +180,7 @@ internal class WebModule(
 
     override suspend fun verifyAccount(): AccountState {
         if (httpOff) return AccountState.Expired(resources.getString(R.string.module_http_off))
-        val url = "$base/manifest.json"
+        val url = WebModuleManifest.endpointUrl(base, "manifest.json")
         val response = runCatching { requests.get(url) { host.http(HttpRequest(url, headers = headers)) } }.getOrNull()
         return if (response?.ok == true) {
             host.storage.set("unreachable", null)
@@ -322,14 +323,14 @@ internal class WebModule(
         catalog(query, picks[ChoiceQuality] ?: OptionLossless, picks[ChoiceMix] == OptionAtmos && DeviceDecoders.canPlay(AtmosCodec), page = page)
 
     private suspend fun catalog(query: String, tier: String, atmos: Boolean, variant: TrackQuery? = null, page: Pair<String, String>? = null): List<ProviderRow> {
-        val endpoint = if (page != null) {
+        val url = if (page != null) {
             require(page.first in setOf("album", "artist") && page.first in manifest.resourceNames)
-            "${page.first}?id=${enc(page.second)}"
+            WebModuleManifest.endpointUrl(base, page.first, "id=${enc(page.second)}&${paramsFor(tier, atmos)}")
         } else {
             val fields = if (variant == null) "" else "&title=${enc(variant.title)}&artist=${enc(variant.artists.firstOrNull().orEmpty())}"
-            "search?q=${enc(query)}$fields"
+            WebModuleManifest.endpointUrl(base, "search", "q=${enc(query)}$fields&${paramsFor(tier, atmos)}")
         }
-        val root = fetch("$base/$endpoint&${paramsFor(tier, atmos)}")
+        val root = fetch(url)
         return tracksIn(root, "$tier|$atmos")
     }
 
@@ -383,18 +384,47 @@ internal class WebModule(
     }
 
     private fun tracksIn(root: JsonObject, asked: String): List<ProviderRow> {
-        val tracks = root["tracks"] as? JsonArray ?: return emptyList()
+        val tracks = (root["tracks"] as? JsonArray)
+            ?: (root["results"] as? JsonArray)
+            ?: (root["items"] as? JsonArray)
+            ?: (root["songs"] as? JsonArray)
+            ?: (root["data"] as? JsonArray)
+            ?: ((root["data"] as? JsonObject)?.get("tracks") as? JsonArray)
+            ?: ((root["data"] as? JsonObject)?.get("items") as? JsonArray)
+            ?: ((root["data"] as? JsonObject)?.get("results") as? JsonArray)
+            ?: return emptyList()
+        val basePath = WebModuleManifest.basePathOf(base)
         return tracks.take(80).mapNotNull { element ->
             val t = element as? JsonObject ?: return@mapNotNull null
             val id = t.string("id")?.takeIf { it.isNotBlank() && it.length <= 512 && it !in setOf(".", "..") } ?: return@mapNotNull null
             val duration = (t["duration"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 && it.isFinite() }
                 ?.let { if (it > 10_000) it.toLong() else (it * 1000).toLong() }
-            val thumbnail = permittedWebImageUrl(info.id, t, "artworkURL", "albumArtworkURL", "artwork", "coverUrl", "cover")
-            val track = CatalogTrack(id, t.string("title")?.take(300)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null,
-                t.string("artist").orEmpty().take(300), t.string("album")?.take(300), duration, t.string("isrc"), thumbnail)
-            if (t.string("streamURL") != null) directStreams["$asked|$id"] = System.currentTimeMillis() to t
+            val thumbnail = permittedWebImageUrl(
+                info.id, t, "artworkURL", "albumArtworkURL", "artwork", "coverUrl", "cover", "thumbnail", "image",
+                relativeBase = basePath,
+            )
+            val artistText = t.string("artist")?.takeIf { it.isNotBlank() }
+                ?: (t["artists"] as? JsonArray)?.mapNotNull { item ->
+                    when (item) {
+                        is JsonPrimitive -> item.contentOrNull?.takeIf { it.isNotBlank() }
+                        is JsonObject -> item.string("name")?.takeIf { it.isNotBlank() }
+                        else -> null
+                    }
+                }?.joinToString(", ")
+                ?: ""
+            val track = CatalogTrack(
+                id,
+                (t.string("title") ?: t.string("name"))?.take(300)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null,
+                artistText.take(300),
+                (t.string("album") ?: (t["album"] as? JsonObject)?.string("title") ?: (t["album"] as? JsonObject)?.string("name"))?.take(300),
+                duration,
+                t.string("isrc"),
+                thumbnail,
+            )
+            val directStreamUrl = extractStreamUrl(t, basePath)
+            if (directStreamUrl != null) directStreams["$asked|$id"] = System.currentTimeMillis() to t
             if (t.marksAtmos()) atmosRows[id] = true else atmosRows.remove(id)
-            val stream = streamOf(t.string("streamURL").orEmpty(), t, id in atmosRows)
+            val stream = streamOf(directStreamUrl.orEmpty(), t, id in atmosRows)
             val badge = when (if ((t["bitDepth"] as? JsonPrimitive)?.doubleOrNull == 24.0) 3 else qualityRank(stream)) {
                 4 -> "Atmos"
                 3 -> "Hi-Res"
@@ -408,15 +438,113 @@ internal class WebModule(
 
     private suspend fun streamFor(track: CatalogTrack, tier: String, atmos: Boolean): SourceStream? {
         val rowIsAtmos = track.id in atmosRows
+        val basePath = WebModuleManifest.basePathOf(base)
         val direct = directStreams["$tier|$atmos|${track.id}"]?.takeIf { System.currentTimeMillis() - it.first in 0..60000 }?.second
-        val answer = direct ?: fetch("$base/stream/${enc(track.id)}?${paramsFor(tier, atmos)}")
+        if (direct != null) {
+            if ((direct["encrypted"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull !in setOf(null, "", "false", "none")) } == true) return null
+            val url = extractStreamUrl(direct, basePath)?.toHttpUrlOrNull()
+                ?.takeIf { ModuleTraffic.permits(info.id, it) }?.toString()
+            if (url != null) return streamOf(url, direct, rowIsAtmos)
+        }
+        val endpoint = WebModuleManifest.endpointUrl(base, "stream/${enc(track.id)}", paramsFor(tier, atmos))
+        // Probe with Range so direct audio/FLAC proxies return only a tiny slice while JSON APIs ignore Range and return full JSON
+        val response = try {
+            requests.get(endpoint) { host.http(HttpRequest(endpoint, headers = headers + ("Range" to "bytes=0-65535"))) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw java.io.IOException(resources.getString(R.string.s3_web_didnt_answer, siteName))
+        }
+        if (!response.ok) return null
+        val contentType = response.headers["content-type"]?.lowercase().orEmpty()
+        val isDirectAudio = contentType.startsWith("audio/") ||
+            "mpegurl" in contentType ||
+            "dash+xml" in contentType ||
+            ("octet-stream" in contentType && looksLikeAudio(response.body)) ||
+            looksLikeAudio(response.body)
+        if (isDirectAudio) {
+            val parsed = endpoint.toHttpUrlOrNull()?.takeIf { ModuleTraffic.permits(info.id, it) } ?: return null
+            val format = when {
+                "mpegurl" in contentType || ".m3u8" in endpoint -> StreamFormat.Hls
+                "dash+xml" in contentType || ".mpd" in endpoint -> StreamFormat.Dash
+                else -> StreamFormat.Progressive
+            }
+            val codec = sniffAudioCodec(contentType, response.body)
+            val label = codec ?: resources.getString(R.string.s3_web_stream_fallback)
+            return SourceStream(
+                url = parsed.toString(),
+                format = format,
+                sourceLabel = info.name,
+                qualityLabel = label,
+                codec = codec,
+                matched = MatchedTrack("", "", "", null, null, 0f),
+            )
+        }
+        val answer = runCatching { json.parseToJsonElement(response.text) as? JsonObject }.getOrNull() ?: return null
+        val error = (answer["error"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            ?: (answer["error"] as? JsonObject)?.string("message")
+        if (!error.isNullOrBlank()) throw java.io.IOException(error.take(200).filterNot(Char::isISOControl))
         if ((answer["encrypted"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull !in setOf(null, "", "false", "none")) } == true) return null
-        val url = (direct?.string("streamURL") ?: answer.string("url"))?.toHttpUrlOrNull()
+        val nestedStream = ((answer["streams"] as? JsonArray)?.firstOrNull() as? JsonObject) ?: (answer["data"] as? JsonObject) ?: answer
+        val url = (extractStreamUrl(answer, basePath) ?: extractStreamUrl(nestedStream, basePath))
+            ?.toHttpUrlOrNull()
             ?.takeIf { ModuleTraffic.permits(info.id, it) }?.toString() ?: return null
-        return streamOf(url, answer, rowIsAtmos)
+        val streamHeaders = extractStreamHeaders(nestedStream) + extractStreamHeaders(answer)
+        return streamOf(url, nestedStream, rowIsAtmos, streamHeaders)
     }
 
-    private fun streamOf(url: String, answer: JsonObject, rowIsAtmos: Boolean): SourceStream {
+    private fun extractStreamUrl(obj: JsonObject, basePath: String): String? {
+        val raw = listOf("streamURL", "url", "streamUrl", "stream_url", "audioUrl", "directUrl")
+            .firstNotNullOfOrNull { obj.string(it)?.takeIf { v -> v.isNotBlank() } }
+            ?: return null
+        return resolveRelativeUrl(basePath, raw)
+    }
+
+    private fun extractStreamHeaders(obj: JsonObject): Map<String, String> {
+        val raw = obj["headers"] as? JsonObject ?: return emptyMap()
+        val mapped = raw.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
+        return ModuleSanitizer.sanitizeHeaders(mapped)
+    }
+
+    private fun resolveRelativeUrl(basePath: String, raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) return trimmed
+        if (trimmed.startsWith("//")) return "https:$trimmed"
+        if (trimmed.startsWith("/")) {
+            val origin = runCatching {
+                val u = URI(basePath)
+                URI(u.scheme, u.userInfo, u.host, u.port, null, null, null).toString().trimEnd('/')
+            }.getOrNull() ?: basePath
+            return "$origin$trimmed"
+        }
+        return "$basePath/$trimmed"
+    }
+
+    private fun looksLikeAudio(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+        // FLAC ("fLaC"), OGG ("OggS"), ID3 ("ID3"), MPEG sync (0xFF 0xE0+), MP4/M4A ("ftyp" at offset 4)
+        return (b0 == 'f'.code && b1 == 'L'.code && b2 == 'a'.code && b3 == 'C'.code) ||
+            (b0 == 'O'.code && b1 == 'g'.code && b2 == 'g'.code && b3 == 'S'.code) ||
+            (b0 == 'I'.code && b1 == 'D'.code && b2 == '3'.code) ||
+            (b0 == 0xFF && (b1 and 0xE0) == 0xE0) ||
+            (bytes.size >= 8 && bytes[4] == 'f'.code.toByte() && bytes[5] == 't'.code.toByte() && bytes[6] == 'y'.code.toByte() && bytes[7] == 'p'.code.toByte())
+    }
+
+    private fun sniffAudioCodec(contentType: String, bytes: ByteArray): String? = when {
+        "flac" in contentType || (bytes.size >= 4 && bytes[0] == 'f'.code.toByte() && bytes[1] == 'L'.code.toByte()) -> "FLAC"
+        "alac" in contentType -> "ALAC"
+        "opus" in contentType -> "Opus"
+        "ogg" in contentType -> "Opus"
+        "mpeg" in contentType || "mp3" in contentType || (bytes.size >= 3 && bytes[0] == 'I'.code.toByte() && bytes[1] == 'D'.code.toByte() && bytes[2] == '3'.code.toByte()) -> "MP3"
+        "mp4" in contentType || "aac" in contentType || "m4a" in contentType -> "AAC"
+        else -> null
+    }
+
+    private fun streamOf(url: String, answer: JsonObject, rowIsAtmos: Boolean, extraHeaders: Map<String, String> = emptyMap()): SourceStream {
         val stated = listOfNotNull(answer.string("manifest"), answer.string("mediaType"), answer.string("format")).joinToString(" ").lowercase()
         val format = when {
             "hls" in stated || "m3u8" in stated || ".m3u8" in url -> StreamFormat.Hls
@@ -437,6 +565,7 @@ internal class WebModule(
         return SourceStream(
             url = url,
             format = format,
+            headers = extraHeaders,
             sourceLabel = info.name,
             qualityLabel = label,
             codec = codec,
@@ -470,7 +599,7 @@ internal class WebModule(
 
     override suspend fun lyrics(track: TrackQuery): String? {
         if (ModuleFeature.Lyrics !in adds) return null
-        val url = "$base/lyrics?${songParams(track)}"
+        val url = WebModuleManifest.endpointUrl(base, "lyrics", songParams(track))
         val response = runCatching { requests.get(url) { host.http(HttpRequest(url, headers = headers)) } }.getOrNull()
         if (response == null || !response.ok) return null
         val answer = runCatching { json.parseToJsonElement(response.text) as? JsonObject }.getOrNull()
@@ -483,7 +612,7 @@ internal class WebModule(
 
     override suspend fun metadata(track: TrackQuery): TrackMetadata? {
         if (ModuleFeature.Metadata !in adds) return null
-        val url = "$base/metadata?${songParams(track)}"
+        val url = WebModuleManifest.endpointUrl(base, "metadata", songParams(track))
         val response = runCatching { requests.get(url) { host.http(HttpRequest(url, headers = headers)) } }.getOrNull()
         if (response == null || !response.ok) return null
         val o = runCatching { json.parseToJsonElement(response.text) as? JsonObject }.getOrNull() ?: return null
@@ -561,10 +690,22 @@ internal class WebModule(
     }
 }
 
-internal fun permittedWebImageUrl(moduleId: String, obj: JsonObject, vararg keys: String): String? =
+internal fun permittedWebImageUrl(moduleId: String, obj: JsonObject, vararg keys: String, relativeBase: String? = null): String? =
     keys.firstNotNullOfOrNull { key ->
-        (obj[key] as? JsonPrimitive)?.contentOrNull
-            ?.toHttpUrlOrNull()
+        val raw = (obj[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return@firstNotNullOfOrNull null
+        val resolved = when {
+            raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
+            raw.startsWith("//") -> "https:$raw"
+            relativeBase != null && raw.startsWith("/") -> {
+                val origin = runCatching {
+                    val u = URI(relativeBase)
+                    URI(u.scheme, u.userInfo, u.host, u.port, null, null, null).toString().trimEnd('/')
+                }.getOrNull() ?: relativeBase
+                "$origin$raw"
+            }
+            else -> raw
+        }
+        resolved.toHttpUrlOrNull()
             ?.takeIf { it.isHttps && ModuleTraffic.permits(moduleId, it) }
             ?.toString()
     }
