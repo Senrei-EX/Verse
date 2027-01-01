@@ -23,6 +23,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -147,6 +148,7 @@ import com.mochyy.mochymusic.ui.component.GlassState
 import com.mochyy.mochymusic.ui.component.HomeContentInset
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.component.PopupSheetState
+import com.mochyy.mochymusic.ui.component.containerTransformSource
 import com.mochyy.mochymusic.ui.component.damageBoundary
 import com.mochyy.mochymusic.ui.component.glassRoot
 import com.mochyy.mochymusic.ui.motion.spring
@@ -1085,7 +1087,12 @@ fun ProfileScreen(navController: NavController) {
                                     label = stringResource(R.string.verse_hub_tile_offline),
                                     subtitle = stringResource(R.string.verse_hub_tile_offline_sub, offlineCount, offlineModeSub),
                                     onClick = { navController.navigate("auto_playlist/downloaded") },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .containerTransformSource(
+                                            key = "playlist-downloaded",
+                                            cornerRadius = CardCornerDp,
+                                        ),
                                 )
                             }
                         }
@@ -2249,106 +2256,327 @@ private fun AboutVerseCard(onClick: () -> Unit) {
 
 private fun PopupSheetState.showAboutVerseSheet() {
     show(buttonBar = { SheetPrimaryButton(text = stringResource(R.string.done), onClick = ::dismiss) }) {
+        AboutVerseSheetContent()
+    }
+}
+
+@Composable
+private fun AboutVerseSheetContent() {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    // Staggered 120Hz entrance timeline driven by a single Animatable
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, tween(durationMillis = 620, easing = FastOutSlowInEasing))
+    }
+    fun stageModifier(start: Float, end: Float): Modifier = Modifier.graphicsLayer {
+        val raw = ((enter.value - start) / (end - start)).coerceIn(0f, 1f)
+        val eased = easeOutCubic(raw)
+        alpha = eased
+        translationY = (1f - eased) * 14.dp.toPx()
+    }
+
+    // Breathing acoustic halo rings (only runs while sheet is open)
+    val haloTransition = rememberInfiniteTransition(label = "aboutHalo")
+    val halo1 by haloTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "halo1",
+    )
+    val halo2 by haloTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing, delayMillis = 1400),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "halo2",
+    )
+
+    // Interactive tap ripple & spring bounce on medallion
+    val tapPulse = remember { Animatable(1f) }
+    val emblemScale = remember { Animatable(1f) }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // 1. Animated Sonic Emblem Header
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = stageModifier(0f, 0.55f).fillMaxWidth(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(116.dp),
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val baseR = 39.dp.toPx()
+                    val maxExtra = 18.dp.toPx()
+                    listOf(halo1, halo2).forEach { p ->
+                        drawCircle(
+                            color = Color.White.copy(alpha = (1f - p) * 0.16f),
+                            radius = baseR + maxExtra * p,
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                    if (tapPulse.value < 0.995f) {
+                        val p = tapPulse.value
+                        drawCircle(
+                            color = Color.White.copy(alpha = (1f - p) * 0.42f),
+                            radius = baseR + 24.dp.toPx() * p,
+                            style = Stroke(width = 2.dp.toPx()),
+                        )
+                    }
+                }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF14151A)),
+                        .size(78.dp)
+                        .graphicsLayer {
+                            scaleX = emblemScale.value
+                            scaleY = emblemScale.value
+                        }
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(Color(0xFF23252E), Color(0xFF121318)),
+                            ),
+                        )
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            scope.launch {
+                                launch {
+                                    tapPulse.snapTo(0f)
+                                    tapPulse.animateTo(1f, tween(durationMillis = 560, easing = FastOutSlowInEasing))
+                                }
+                                emblemScale.snapTo(0.91f)
+                                emblemScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 460f))
+                            }
+                        },
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_mochy_mark),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.app_name),
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-                Column {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = stringResource(R.string.about_verse_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODENAME),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.5.sp,
-                        color = Color(0xFFA0A0A0),
+                        modifier = Modifier.size(38.dp),
                     )
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 26.sp,
+                letterSpacing = (-0.7).sp,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.09f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODENAME}",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.90f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.about_verse_tagline),
                 fontFamily = InterFontFamily,
-                fontSize = 13.5.sp,
-                lineHeight = 19.sp,
-                color = Color(0xFFD0D0D0),
+                fontSize = 13.sp,
+                lineHeight = 18.5.sp,
+                color = Color.White.copy(alpha = 0.68f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp),
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF1A1A1A))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.about_verse_based_on),
-                    fontFamily = InterFontFamily,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF9A9A9A),
-                )
-                Text(
-                    text = stringResource(R.string.about_verse_credit_mochy),
-                    fontFamily = InterFontFamily,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = Color.White,
-                )
-                Text(
-                    text = stringResource(R.string.about_verse_credit_bitchord),
-                    fontFamily = InterFontFamily,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = Color.White,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF1A1A1A))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.about_verse_license_label),
-                    fontFamily = InterFontFamily,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF9A9A9A),
-                )
-                Text(
-                    text = stringResource(R.string.about_verse_license_value),
-                    fontFamily = InterFontFamily,
-                    fontSize = 13.sp,
-                    color = Color.White,
-                )
-            }
         }
+
+        // 2. Hi-Fi Spec Chips
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = stageModifier(0.14f, 0.69f).fillMaxWidth(),
+        ) {
+            AboutSpecChip(stringResource(R.string.about_verse_spec_abi), Modifier.weight(1f))
+            AboutSpecChip(stringResource(R.string.about_verse_spec_foss), Modifier.weight(1f))
+            AboutSpecChip(stringResource(R.string.about_verse_spec_gpl), Modifier.weight(1f))
+        }
+
+        // 3. Editorial Credits & Active Links Card
+        Column(
+            modifier = stageModifier(0.28f, 0.83f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF18181C))
+                .border(0.75.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AboutLinkRow(
+                iconRes = R.drawable.ic_mochy_mark,
+                title = stringResource(R.string.about_verse_repo_title),
+                subtitle = stringResource(R.string.about_verse_repo_desc),
+                onClick = { openDevUrl(context, "https://github.com/Senrei-EX/Verse/releases") },
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            AboutLinkRow(
+                iconRes = R.drawable.library_music,
+                title = stringResource(R.string.about_verse_mochy_title),
+                subtitle = stringResource(R.string.about_verse_mochy_desc),
+                onClick = { openDevUrl(context, "https://github.com/realidkroo/Mochy-Music") },
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
+            AboutLinkRow(
+                iconRes = R.drawable.graphic_eq,
+                title = stringResource(R.string.about_verse_bitchord_title),
+                subtitle = stringResource(R.string.about_verse_bitchord_desc),
+                onClick = { openDevUrl(context, "https://github.com/TeamBitChord/BitChord") },
+            )
+        }
+
+        // 4. Copy Build Info Action Pill
+        val copyInteraction = remember { MutableInteractionSource() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = stageModifier(0.42f, 1.0f)
+                .fillMaxWidth()
+                .tactilePressScale(copyInteraction)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
+                .clickable(interactionSource = copyInteraction, indication = RemoteFocus) {
+                    val info = "Verse ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODENAME}, code ${BuildConfig.VERSION_CODE}) · arm64-v8a · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
+                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Verse build info", info))
+                    com.mochyy.mochymusic.ui.component.TopToaster.show(
+                        context.getString(R.string.about_verse_copied_build),
+                        iconRes = R.drawable.check,
+                    )
+                }
+                .padding(vertical = 12.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.info),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.about_verse_copy_build),
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.92f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutSpecChip(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.065f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.82f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AboutLinkRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.08f)),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.90f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = title,
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                fontFamily = InterFontFamily,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = Color.White.copy(alpha = 0.56f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = "\u2197",
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            color = Color.White.copy(alpha = 0.42f),
+        )
     }
 }
 

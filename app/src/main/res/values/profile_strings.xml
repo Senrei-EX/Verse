@@ -36,6 +36,17 @@
     <string name="about_verse_credit_bitchord">BitChord — Apple Music-inspired player skin &amp; MP4 audio tagger</string>
     <string name="about_verse_license_label">License</string>
     <string name="about_verse_license_value">GNU General Public License v3.0 (GPL-3.0)</string>
+    <string name="about_verse_repo_title">Verse on GitHub</string>
+    <string name="about_verse_repo_desc">Senrei-EX/Verse · Releases &amp; changelog</string>
+    <string name="about_verse_mochy_title">Mochy-Music</string>
+    <string name="about_verse_mochy_desc">Core player engine, themes, modules &amp; audio pipeline</string>
+    <string name="about_verse_bitchord_title">BitChord</string>
+    <string name="about_verse_bitchord_desc">Apple Music-inspired skin &amp; MP4 audio tagger</string>
+    <string name="about_verse_copy_build">Copy build info</string>
+    <string name="about_verse_copied_build">Build info copied</string>
+    <string name="about_verse_spec_abi">arm64-v8a</string>
+    <string name="about_verse_spec_foss">FOSS Signed</string>
+    <string name="about_verse_spec_gpl">GPL-3.0</string>
     <string name="profile_support_project">Support the\nproject</string>
     <string name="profile_developer_playground">Developer\nplayground</string>
     <string name="profile_socials_eyebrow">listen together, playlist sharing</string>

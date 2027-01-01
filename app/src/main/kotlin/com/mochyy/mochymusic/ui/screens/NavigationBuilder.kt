@@ -616,7 +616,7 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-    composable(Screens.Settings.route) {
+    coverSourceComposable(Screens.Settings.route) {
         ProfileScreen(navController = navController)
     }
 
