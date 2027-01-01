@@ -6,6 +6,7 @@ import android.media.AudioManager
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,7 +73,11 @@ import com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink
 
 /** "change playback": the volumes, then every output and paired device; picking one moves the song there, cast receivers and steered devices play it themselves */
 @Composable
-fun DeviceOutputSheet(onDismiss: () -> Unit) {
+fun DeviceOutputSheet(
+    onDismiss: () -> Unit,
+    onOpenEqualizer: (() -> Unit)? = null,
+    onOpenSpeed: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current
     val service = playerConnection?.service
@@ -195,6 +201,80 @@ fun DeviceOutputSheet(onDismiss: () -> Unit) {
                     value = musicVolume,
                     onValueChange = { next -> service?.playerVolume?.value = next },
                 )
+            }
+
+            if (onOpenEqualizer != null || onOpenSpeed != null) {
+                Spacer(modifier = Modifier.height(18.dp))
+                SectionLabel(stringResource(R.string.verse_output_audio_tools))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (onOpenEqualizer != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MenuRowSurface)
+                                .border(
+                                    width = 0.75.dp,
+                                    brush = Brush.verticalGradient(
+                                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)),
+                                    ),
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                                .clickable {
+                                    onDismiss()
+                                    onOpenEqualizer()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            SheetIcon(R.drawable.equalizer, tint = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.verse_output_equalizer),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (onOpenSpeed != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MenuRowSurface)
+                                .border(
+                                    width = 0.75.dp,
+                                    brush = Brush.verticalGradient(
+                                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)),
+                                    ),
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                                .clickable {
+                                    onDismiss()
+                                    onOpenSpeed()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            SheetIcon(R.drawable.speed, tint = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.verse_output_speed),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -405,6 +485,13 @@ internal fun VolumeCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(menuCardFill())
+                .border(
+                    width = 0.75.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)),
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                )
                 .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -466,6 +553,15 @@ internal fun DeviceRow(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(if (selected || playing) Color.White.copy(alpha = 0.10f) else MenuRowSurface)
+                .then(
+                    if (selected || playing) Modifier.border(
+                        width = 0.75.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)),
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                    ) else Modifier
+                )
                 .then(
                     if (rowClickable) {
                         Modifier.clickable(

@@ -2029,7 +2029,11 @@ private fun PlayerSheet(
             com.mochyy.mochymusic.ui.player.menu.PlaybackSpeedSheet(onDismiss = { showPlaybackSpeed = false })
         }
         if (showDeviceOutput) {
-            com.mochyy.mochymusic.ui.player.menu.DeviceOutputSheet(onDismiss = { showDeviceOutput = false })
+            com.mochyy.mochymusic.ui.player.menu.DeviceOutputSheet(
+                onDismiss = { showDeviceOutput = false },
+                onOpenEqualizer = { openEqualizer() },
+                onOpenSpeed = { showPlaybackSpeed = true },
+            )
         }
         // opened by "Switch" at the end of the lyrics page
         if (showLyricsSource) {

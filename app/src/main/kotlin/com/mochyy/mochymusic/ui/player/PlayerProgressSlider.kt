@@ -295,7 +295,7 @@ fun PlayerProgressSlider(
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding + 4.dp)
     ) {
-        val timeStyle = MaterialTheme.typography.labelMedium
+        val timeStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
         val restColor = Color.White.copy(alpha = TimeRestAlpha)
         AnimatedContent(
             targetState = if (failureLabel != null) FailureKey else if (showLoading) LoadingKey else null,
@@ -353,9 +353,10 @@ internal fun SeekBarStill(fraction: Float, elapsed: String, remaining: String, m
                 .fillMaxWidth()
                 .padding(horizontal = PlayerHorizontalPadding + 4.dp),
         ) {
+            val timeStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
             val timeColor = Color.White.copy(alpha = TimeRestAlpha)
-            Text(elapsed, style = MaterialTheme.typography.labelMedium, color = timeColor)
-            Text(remaining, style = MaterialTheme.typography.labelMedium, color = timeColor)
+            Text(elapsed, style = timeStyle, color = timeColor)
+            Text(remaining, style = timeStyle, color = timeColor)
         }
     }
 }

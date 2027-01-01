@@ -78,7 +78,7 @@
     <string name="final_surface_engine_error">engine error</string>
 
     <!-- Player and home style labels -->
-    <string name="final_home_style_mochyy">Mochyy</string>
+    <string name="final_home_style_mochyy">Classic</string>
     <string name="final_home_style_listen_now">Listen now</string>
     <string name="final_playlist_style_flow">Flow</string>
     <string name="final_playlist_style_minimal">Minimal</string>
@@ -376,4 +376,23 @@
     <string name="verse_hub_smart_queue_reset">Reset Smart Queue memory</string>
     <string name="verse_hub_smart_queue_reset_desc">Clear recent skip &amp; artist affinity history for this session</string>
     <string name="verse_hub_smart_queue_reset_done">Smart Queue session memory cleared</string>
+    <!-- Verse v1.1.2 features -->
+    <string name="verse_up_next_prefix">Up next · %1$s</string>
+    <string name="verse_start_smart_radio">Start Smart Radio</string>
+    <string name="verse_smart_radio_started">Smart Radio started</string>
+    <string name="verse_ab_loop">A-B Loop</string>
+    <string name="verse_ab_loop_off">Off</string>
+    <string name="verse_ab_loop_set_a">Set A</string>
+    <string name="verse_ab_loop_set_b">Set B</string>
+    <string name="verse_ab_loop_clear">Clear</string>
+    <string name="verse_ab_loop_active">A-B %1$s – %2$s</string>
+    <string name="verse_ab_loop_point_a">Loop A · %1$s</string>
+    <string name="verse_lyrics_copy">Copy</string>
+    <string name="verse_lyrics_copy_with_translation">Copy + translation</string>
+    <string name="verse_lyrics_share_card">Share card</string>
+    <string name="verse_lyrics_copied">Lyric copied</string>
+    <string name="verse_output_audio_tools">Audio tools</string>
+    <string name="verse_output_equalizer">Equalizer</string>
+    <string name="verse_output_speed">Speed</string>
+    <string name="verse_profile_stats">Stats</string>
 </resources>

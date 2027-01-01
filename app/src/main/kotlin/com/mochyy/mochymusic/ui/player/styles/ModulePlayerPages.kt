@@ -67,6 +67,7 @@ internal fun StyleOrModuleLyricsPage(
             screenHeight = screenHeight,
             pages = pages,
             overlayControls = lyricsControls,
+            actions = actions,
             onCoveredChange = onCoveredChange,
             onSwitchSource = onSwitchSource,
         )
@@ -100,6 +101,7 @@ internal fun StyleOrModuleQueuePage(
             onClose = onClose,
             pages = pages,
             overlayControls = lyricsControls,
+            actions = actions,
             onCoveredChange = onCoveredChange,
         )
     } else {

@@ -4,7 +4,6 @@ package com.mochyy.mochymusic.ui.player.styles
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -24,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -33,9 +34,14 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.util.lerp
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.mochyy.mochymusic.modules.skin.SkinBlock
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -46,7 +52,7 @@ import kotlinx.coroutines.launch
 internal val LocalPlayerPages = staticCompositionLocalOf<PlayerPages?> { null }
 
 /** the player's big cover: its live picture, where it is, and where it melts away at the foot */
-internal class CoverEnd(val layer: GraphicsLayer, val corner: Float, val melts: ClosedFloatingPointRange<Float>?) {
+internal class CoverEnd(val layer: GraphicsLayer, val corner: Float, val melts: ClosedFloatingPointRange<Float>?, val squareUrl: String? = null) {
     var place: LayoutCoordinates? = null
 }
 
@@ -74,18 +80,13 @@ internal class PlayerPages {
 internal class PageMotions {
     val shown = Animatable(0f)
     val content = Animatable(0f)
-    val flyAlpha = Animatable(1f)
     var isOpen by mutableStateOf(false)
 
     /** the cover's way is part of this opening or closing */
     var flies by mutableStateOf(false)
-    val isFlying: Boolean get() = flies && (shown.isRunning || flyAlpha.isRunning || shown.value in 0.001f..0.999f)
-    val hidesSmallCover: Boolean get() = when {
-        shown.value < 0.001f -> true
-        flies && (shown.value < 0.995f || !isOpen) -> true
-        else -> false
-    }
-    val hidesBigCover: Boolean get() = flies && (shown.value < 0.995f || !isOpen)
+    val isFlying: Boolean get() = flies && (shown.isRunning || shown.value in 0.001f..0.999f)
+    val hidesSmallCover: Boolean get() = isFlying || shown.value < 0.001f
+    val hidesBigCover: Boolean get() = isFlying
 
     /** the page took over from the other one, so its header is already there */
     var swaps by mutableStateOf(false)
@@ -97,20 +98,16 @@ internal class PageMotions {
         swaps = other != null && other.shown.value > 0.5f && shown.value < 0.5f
         // the page is laid out and drawn once before it moves, its first frame is the heavy one
         repeat(2) { withFrameNanos { } }
-        flyAlpha.snapTo(1f)
         flies = !swaps && canFly()
         // under the other page it's simply there, and that one fades away over it
         if (swaps && !isOnTop) {
             shown.snapTo(1f)
         } else {
             launch {
-                shown.animateTo(1f, if (swaps) Crossfade else Lands)
-                if (flies && isOpen && shown.value >= 0.995f) {
-                    flyAlpha.animateTo(0f, tween(90))
-                    if (isOpen) {
-                        flies = false
-                        flyAlpha.snapTo(1f)
-                    }
+                try {
+                    shown.animateTo(1f, if (swaps) Crossfade else Lands)
+                } finally {
+                    if (isOpen && shown.value >= 0.999f) flies = false
                 }
             }
         }
@@ -134,7 +131,6 @@ internal class PageMotions {
             }
         }
         swaps = false
-        flyAlpha.snapTo(1f)
         flies = canFly()
         try {
             shown.animateTo(0f, Returns)
@@ -162,9 +158,9 @@ internal fun rememberPageMotions(pages: PlayerPages, name: String, open: Boolean
 
 /** the player's cover tells the pages where it is and stays out while its picture is on the way */
 @Composable
-internal fun Modifier.playerCoverEnd(pages: PlayerPages?, layer: GraphicsLayer?, corner: Float, melts: ClosedFloatingPointRange<Float>?): Modifier {
+internal fun Modifier.playerCoverEnd(pages: PlayerPages?, layer: GraphicsLayer?, corner: Float, melts: ClosedFloatingPointRange<Float>?, squareUrl: String? = null): Modifier {
     if (pages == null || layer == null) return this
-    val end = remember(layer, corner, melts) { CoverEnd(layer, corner, melts) }
+    val end = remember(layer, corner, melts, squareUrl) { CoverEnd(layer, corner, melts, squareUrl) }
     DisposableEffect(pages, end) {
         pages.big = end
         onDispose { if (pages.big === end) pages.big = null }
@@ -185,6 +181,18 @@ internal fun Modifier.pageCoverEnd(motion: PageMotions?, corner: Float): Modifie
 @Composable
 internal fun FlyingCover(pages: PlayerPages, motion: PageMotions) {
     val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val context = LocalContext.current
+    val squareUrl = pages.big?.squareUrl
+    val squareRequest = remember(context, squareUrl) {
+        if (squareUrl.isNullOrBlank()) null
+        else ImageRequest.Builder(context)
+            .data(squareUrl)
+            .crossfade(false)
+            .build()
+    }
+    val squarePainter = if (squareRequest != null) {
+        rememberAsyncImagePainter(model = squareRequest, contentScale = ContentScale.Crop)
+    } else null
     fun boxes(): Pair<Rect, Rect>? {
         val ground = root[0]?.takeIf { it.isAttached } ?: return null
         val from = pages.big?.place?.takeIf { it.isAttached } ?: return null
@@ -203,7 +211,6 @@ internal fun FlyingCover(pages: PlayerPages, motion: PageMotions) {
                 val box = lerp(from, to, p)
                 shape = TravelClip(box, lerp(big.corner, motion.smallCorner, p.coerceIn(0f, 1f)).coerceIn(0f, box.minDimension / 2f))
                 clip = true
-                alpha = motion.flyAlpha.value
                 // only the foot needs a buffer of its own, and only until it's a whole picture
                 if (big.melts != null && p < WholeBy) compositingStrategy = CompositingStrategy.Offscreen
             }
@@ -222,19 +229,37 @@ internal fun FlyingCover(pages: PlayerPages, motion: PageMotions) {
                     translate(dx, dy)
                     scale(s, s, Offset.Zero)
                 }) { drawLayer(big.layer) }
-                val melts = big.melts ?: return@drawBehind
-                if (p >= WholeBy) return@drawBehind
-                val footAlpha = smooth(p / WholeBy)
-                val stops = Array(17) { i ->
-                    val t = i / 16f
-                    val pos = lerp(melts.start, melts.endInclusive, t)
-                    val a = lerp(1f, footAlpha, t * t * (3f - 2f * t))
-                    pos to Color.Black.copy(alpha = a)
+                val melts = big.melts
+                if (melts != null && p < WholeBy) {
+                    val footAlpha = smooth(p / WholeBy)
+                    val stops = Array(17) { i ->
+                        val t = i / 16f
+                        val pos = lerp(melts.start, melts.endInclusive, t)
+                        val a = lerp(1f, footAlpha, t * t * (3f - 2f * t))
+                        pos to Color.Black.copy(alpha = a)
+                    }
+                    drawRect(
+                        Brush.verticalGradient(colorStops = stops, startY = box.top, endY = box.bottom),
+                        blendMode = BlendMode.DstIn,
+                    )
                 }
-                drawRect(
-                    Brush.verticalGradient(colorStops = stops, startY = box.top, endY = box.bottom),
-                    blendMode = BlendMode.DstIn,
-                )
+                // Cross-blend portrait Full-Bleed cover into square 1:1 artwork mid-flight (after WholeBy) so landing at 60dp has zero zoom shift
+                if (squarePainter != null && melts != null && p > WholeBy) {
+                    val src = squarePainter.intrinsicSize
+                    if (src.isSpecified && src.width > 0f && src.height > 0f) {
+                        val blend = smooth(((p - WholeBy) / 0.42f).coerceIn(0f, 1f))
+                        val ps = maxOf(box.width / src.width, box.height / src.height)
+                        val pdx = box.left + (box.width - src.width * ps) * 0.5f
+                        val pdy = box.top + (box.height - src.height * ps) * 0.5f
+                        withTransform({
+                            translate(pdx, pdy)
+                        }) {
+                            with(squarePainter) {
+                                draw(size = Size(src.width * ps, src.height * ps), alpha = blend)
+                            }
+                        }
+                    }
+                }
             },
     )
 }
@@ -255,7 +280,7 @@ private fun SkinBlock.holdsCover(): Boolean = when (this) {
 
 private const val WholeBy = 0.45f
 private const val ContentLag = 50L
-private val Lands = spring<Float>(dampingRatio = 0.94f, stiffness = 300f, visibilityThreshold = 0.005f)
+private val Lands = spring<Float>(dampingRatio = 0.98f, stiffness = 360f, visibilityThreshold = 0.0008f)
 private val Returns = spring<Float>(dampingRatio = 0.96f, stiffness = 320f, visibilityThreshold = 0.005f)
 private val Rises = spring<Float>(dampingRatio = 0.86f, stiffness = 210f, visibilityThreshold = 0.0005f)
 private val Sinks = spring<Float>(dampingRatio = 1f, stiffness = 900f)

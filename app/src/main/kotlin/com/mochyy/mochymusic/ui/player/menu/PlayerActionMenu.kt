@@ -526,6 +526,112 @@ fun PlayerActionMenu(
                     title = stringResource(R.string.video_mode_speed),
                     onClick = { showPlaybackSpeed = true },
                 )
+                // A-B Loop controls (repeat a specific chorus/segment)
+                val abStart by playerConnection.abLoopStartMs.collectAsState()
+                val abEnd by playerConnection.abLoopEndMs.collectAsState()
+                MenuRowGap()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(menuCardFill())
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SheetIcon(R.drawable.repeat)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.verse_ab_loop),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = when {
+                                    abStart != null && abEnd != null -> stringResource(
+                                        R.string.verse_ab_loop_active,
+                                        com.mochyy.mochymusic.utils.makeTimeString(abStart!!),
+                                        com.mochyy.mochymusic.utils.makeTimeString(abEnd!!),
+                                    )
+                                    abStart != null -> stringResource(
+                                        R.string.verse_ab_loop_point_a,
+                                        com.mochyy.mochymusic.utils.makeTimeString(abStart!!),
+                                    )
+                                    else -> stringResource(R.string.verse_ab_loop_off)
+                                },
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 12.sp,
+                                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.verse_ab_loop_set_a),
+                            color = if (abStart != null) Color.Black else Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (abStart != null) Color.White else Color.White.copy(alpha = 0.14f))
+                                .clickable { playerConnection.setAbLoopA() }
+                                .padding(vertical = 7.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.verse_ab_loop_set_b),
+                            color = if (abEnd != null) Color.Black else Color.White.copy(alpha = if (abStart != null) 1f else 0.4f),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (abEnd != null) Color.White else Color.White.copy(alpha = 0.14f))
+                                .clickable(enabled = abStart != null) { playerConnection.setAbLoopB() }
+                                .padding(vertical = 7.dp),
+                        )
+                        if (abStart != null) {
+                            Text(
+                                text = stringResource(R.string.verse_ab_loop_clear),
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .clickable { playerConnection.clearAbLoop() }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+                val smartActive by playerConnection.smartQueueActive.collectAsState()
+                if (!smartActive && steered == null && currentMetadata?.id?.startsWith("LOCAL_") != true) {
+                    MenuRowGap()
+                    MenuRow(
+                        icon = R.drawable.radio,
+                        title = stringResource(R.string.verse_start_smart_radio),
+                        onClick = {
+                            onDismiss()
+                            playerConnection.startSmartRadio()
+                            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                context.getString(R.string.verse_smart_radio_started),
+                                iconRes = R.drawable.radio,
+                            )
+                        },
+                    )
+                }
                 if (onEqualizer != null) {
                     MenuRowGap()
                     MenuRow(
@@ -632,7 +738,11 @@ fun PlayerActionMenu(
         SleepTimerSheet(onDismiss = { showSleepTimer = false })
     }
     if (showAudioDevices) {
-        DeviceOutputSheet(onDismiss = { showAudioDevices = false })
+        DeviceOutputSheet(
+            onDismiss = { showAudioDevices = false },
+            onOpenEqualizer = onEqualizer?.let { eq -> { onDismiss(); eq() } },
+            onOpenSpeed = { showPlaybackSpeed = true },
+        )
     }
     if (showPlaybackSpeed) {
         PlaybackSpeedSheet(onDismiss = { showPlaybackSpeed = false })

@@ -27,6 +27,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.TextStyle
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -296,9 +298,9 @@ internal fun LaunchIntroOverlay(
         if (state.prelude.value < 1f) {
             state.prelude.animateTo(1f, tween(PreludeMillis, easing = LinearEasing))
         }
-        // Verse Concept D (Sonic Reveal): reveal the tracked VERSE wordmark briefly beneath the centered logo
-        wordmark.animateTo(1f, tween(320, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
-        kotlinx.coroutines.delay(220L)
+        // Verse Concept D (Sonic Reveal): reveal the tracked VERSE wordmark smoothly beneath the centered logo
+        wordmark.animateTo(1f, tween(420, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+        kotlinx.coroutines.delay(260L)
         // mochy's own mark first, then the pack's scene builds up around it
         if (sceneReady?.await() == true) scene?.play(context)
         val flightAt = SystemClock.uptimeMillis()
@@ -347,6 +349,39 @@ internal fun LaunchIntroOverlay(
         )
 
         if (scene != null) PackOpeningLayers(scene, front = false, flight = { state.flight.value })
+
+        // Subtle Sonic Reveal radial glow + single acoustic halo ring behind the centered mark
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val inP = wordmark.value
+                    val outP = 1f - smoothstep(0f, 0.65f, state.flight.value)
+                    val glowAlpha = 0.055f * inP * outP
+                    if (glowAlpha > 0.001f) {
+                        val r = 140.dp.toPx()
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = glowAlpha), Color.Transparent),
+                                center = center,
+                                radius = r,
+                            ),
+                            radius = r,
+                            center = center,
+                        )
+                    }
+                    val ringAlpha = 0.14f * (1f - inP) * outP
+                    if (inP > 0.005f && ringAlpha > 0.001f) {
+                        val ringRadius = androidx.compose.ui.util.lerp(44.dp.toPx(), 118.dp.toPx(), inP)
+                        drawCircle(
+                            color = Color.White.copy(alpha = ringAlpha),
+                            radius = ringRadius,
+                            center = center,
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                }
+        )
 
         // the anime icon's ripple, running out from under the mark as it bounces in; drawn flat, never blurred
         if (iconArt != null) {
@@ -427,20 +462,20 @@ internal fun LaunchIntroOverlay(
             text = "VERSE",
             style = TextStyle(
                 fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                letterSpacing = 0.42.em,
-                color = Color.White.copy(alpha = 0.90f),
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                letterSpacing = (0.34f + 0.18f * wordmark.value).em,
+                color = Color.White.copy(alpha = 0.84f),
             ),
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(top = 136.dp)
+                .offset(x = 3.dp, y = 84.dp)
                 .graphicsLayer {
                     val inP = wordmark.value
                     val outP = 1f - smoothstep(0f, 0.65f, state.flight.value)
-                    val s = 1f - 0.16f * state.flight.value
+                    val s = 1f + 0.05f * state.flight.value
                     alpha = inP * outP
-                    translationY = (1f - inP) * 10.dp.toPx()
+                    translationY = (1f - inP) * 8.dp.toPx()
                     scaleX = s
                     scaleY = s
                 },
@@ -450,13 +485,13 @@ internal fun LaunchIntroOverlay(
     }
 }
 
-/** the mark's place for Concept D (Sonic Reveal): centered, softly scaling down as it dissolves */
+/** the mark's place for Concept D (Sonic Reveal): centered, gently breathing outward as it dissolves */
 private fun Density.placementAt(state: LaunchIntroState, size: IntSize): MarkPlacement {
     val t = state.flight.value
     val splashSize = SplashIconSize.toPx()
     val startUnit = splashSize / SplashViewport
     val startOrigin = Offset(size.width / 2f - splashSize / 2f, size.height / 2f - splashSize / 2f)
-    val unit = startUnit * (1f - 0.16f * t)
+    val unit = startUnit * (1f + 0.05f * t)
     val origin = startOrigin + Pivot * (startUnit - unit)
     return MarkPlacement(origin = origin, unit = unit)
 }
@@ -495,8 +530,8 @@ private class LaunchMarkArt {
         canvas.saveLayerAlpha(LayerBounds, (filledAlpha * 255f).toInt())
         canvas.scale(filledScale, filledScale, Pivot.x, Pivot.y)
         canvas.clipPath(mask)
-        canvas.translate(62.5f, 61.5f)
-        canvas.scale(2.0f, 2.0f)
+        canvas.translate(70.23f, 69.34f)
+        canvas.scale(1.72f, 1.72f)
         canvas.translate(-25f, -26f)
         canvas.drawPath(topHalf, fill)
         canvas.drawPath(bottomHalf, fill)

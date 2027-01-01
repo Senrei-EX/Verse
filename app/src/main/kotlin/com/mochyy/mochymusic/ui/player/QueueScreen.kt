@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.player
 
 import com.mochyy.mochymusic.ui.component.queuePick
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -273,6 +274,7 @@ fun QueueScreen(
         }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Column(modifier = modifier.fillMaxSize()) {
         // same box as the lyrics header, the cover is drawn here by the morph layer so this only holds its hitbox, and the like button moved up here from the button column
@@ -485,6 +487,13 @@ fun QueueScreen(
                         },
                         onClearUpcoming = { playerConnection.clearUpcomingQueue() },
                         onRefreshSmartQueue = { playerConnection.refreshSmartQueue() },
+                        onStartSmartRadio = {
+                            playerConnection.startSmartRadio()
+                            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                context.getString(R.string.verse_smart_radio_started),
+                                iconRes = R.drawable.radio,
+                            )
+                        },
                         modifier = Modifier.animateItem().then(enter),
                     )
 
@@ -675,6 +684,7 @@ private fun QueueSectionHeader(
     onClearHistory: () -> Unit,
     onClearUpcoming: () -> Unit = {},
     onRefreshSmartQueue: () -> Unit = {},
+    onStartSmartRadio: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val title = when (section) {
@@ -805,6 +815,48 @@ private fun QueueSectionHeader(
                     )
                 }
             }
+            section == QueueSection.CONTINUE && !smartQueueActive -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .clickable(onClick = onStartSmartRadio)
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.radio),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Smart Radio",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.90f),
+                        )
+                    }
+                    if (showClearUpcoming) {
+                        Text(
+                            text = stringResource(R.string.verse_queue_clear_upcoming),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable(onClick = onClearUpcoming)
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
             showClearUpcoming -> {
                 Text(
                     text = stringResource(R.string.verse_queue_clear_upcoming),
@@ -865,6 +917,15 @@ private fun QueueSongRow(
                     nowPlaying -> Color.White.copy(alpha = 0.07f)
                     else -> Color.Transparent
                 }
+            )
+            .then(
+                if (nowPlaying && !isDragging) Modifier.border(
+                    width = 0.75.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f)),
+                    ),
+                    shape = RowHighlightShape,
+                ) else Modifier
             )
             .clickable(
                 enabled = !isDragging,

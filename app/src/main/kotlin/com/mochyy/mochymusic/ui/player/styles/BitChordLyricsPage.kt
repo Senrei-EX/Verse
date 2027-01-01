@@ -8,6 +8,8 @@ package com.mochyy.mochymusic.ui.player.styles
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,6 +71,7 @@ import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
 import com.mochyy.mochymusic.constants.PlayerBackgroundStyle
 import com.mochyy.mochymusic.constants.PlayerBackgroundStyleKey
 import com.mochyy.mochymusic.constants.PlayerHorizontalPadding
+import com.mochyy.mochymusic.modules.skin.SheetKind
 import com.mochyy.mochymusic.ui.component.HapticCue
 import com.mochyy.mochymusic.ui.component.LocalMochyHaptics
 import com.mochyy.mochymusic.ui.player.ButtonFill
@@ -112,6 +115,7 @@ internal fun BitChordLyricsPage(
     screenHeight: Dp,
     pages: PlayerPages,
     overlayControls: StyleLyricsOverlayControls,
+    actions: StyleActions? = null,
     modifier: Modifier = Modifier,
     onCoveredChange: (Boolean) -> Unit = {},
     onSwitchSource: (() -> Unit)? = null,
@@ -132,6 +136,7 @@ internal fun BitChordLyricsPage(
 
     val connection = LocalPlayerConnection.current ?: return
     val track by connection.uiState.trackInfo.collectAsState()
+    val playingMeta by connection.mediaMetadata.collectAsState()
     val context = LocalContext.current
     val density = LocalDensity.current
     val headerArtRequest = remember(context, track.thumbnailUrl) {
@@ -267,6 +272,21 @@ internal fun BitChordLyricsPage(
                                             letterSpacing = (-0.03).em,
                                             color = LookTheme.ink ?: Color.White,
                                         ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (actions != null) Modifier.clickable(enabled = open) {
+                                                    val albumId = playingMeta?.album?.id?.takeIf { it.isNotBlank() }
+                                                    if (albumId != null) {
+                                                        onClose()
+                                                        actions.onOpenAlbum(albumId)
+                                                    } else {
+                                                        actions.onOpenSheet?.invoke(SheetKind.SongDetails)
+                                                    }
+                                                } else Modifier
+                                            )
+                                            .softMarqueeEndFade()
+                                            .basicMarquee(),
                                     )
                                     if (track.artist.isNotBlank()) {
                                         Text(
@@ -280,6 +300,21 @@ internal fun BitChordLyricsPage(
                                                 letterSpacing = (-0.02).em,
                                                 color = LookTheme.muted ?: Color.White.copy(alpha = 0.6f),
                                             ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (actions != null) Modifier.clickable(enabled = open) {
+                                                        val validArtists = playingMeta?.artists?.filter { !it.id.isNullOrBlank() }.orEmpty()
+                                                        if (validArtists.size == 1) {
+                                                            onClose()
+                                                            actions.onOpenArtist(validArtists.first().id!!)
+                                                        } else {
+                                                            actions.onOpenSheet?.invoke(SheetKind.SongDetails)
+                                                        }
+                                                    } else Modifier
+                                                )
+                                                .softMarqueeEndFade()
+                                                .basicMarquee(),
                                         )
                                     }
                                 }

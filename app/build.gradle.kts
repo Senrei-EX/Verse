@@ -33,8 +33,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.senrei.verse"
         minSdk = 24
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.1.1"
+        versionCode = 13
+        versionName = "1.1.2"
         buildConfigField("String", "VERSION_CODENAME", "\"Abstergo\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

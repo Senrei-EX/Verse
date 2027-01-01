@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -395,38 +396,55 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                     }
                 }
 
-                // Home-exclusive Edit home pill (or Settings pill on Library/Search)
-                if (showEditHome) {
-                    PopupActionRow(
-                        iconRes = R.drawable.edit,
-                        label = stringResource(R.string.profiles_edit_home),
-                        enabled = switchingId == null && !controller.isClosing,
-                        onClick = {
-                            controller.dismiss()
-                            popupSheets.showEditHomeSheet()
-                        },
-                    )
-                } else {
-                    PopupActionRow(
-                        iconRes = R.drawable.settings,
-                        label = stringResource(R.string.settings),
-                        enabled = switchingId == null && !controller.isClosing,
-                        onClick = {
-                            controller.dismiss()
-                            navController.navigate(SettingsListRoute)
-                        },
-                    )
+                // Balanced 2-column quick action tiles (Socials removed since it is disconnected)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (showEditHome) {
+                        PopupQuickTile(
+                            iconRes = R.drawable.edit,
+                            label = stringResource(R.string.profiles_edit_home),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                popupSheets.showEditHomeSheet()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PopupQuickTile(
+                            iconRes = R.drawable.settings,
+                            label = stringResource(R.string.settings),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                navController.navigate(SettingsListRoute)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        PopupQuickTile(
+                            iconRes = R.drawable.settings,
+                            label = stringResource(R.string.settings),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                navController.navigate(SettingsListRoute)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PopupQuickTile(
+                            iconRes = R.drawable.stats,
+                            label = stringResource(R.string.verse_profile_stats),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                navController.navigate("stats")
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
-
-                PopupActionRow(
-                    iconRes = R.drawable.connect_people,
-                    label = stringResource(R.string.socials_title),
-                    enabled = switchingId == null && !controller.isClosing,
-                    onClick = {
-                        controller.dismiss()
-                        navController.navigate(com.mochyy.mochymusic.ui.screens.social.SocialRoutes.Socials)
-                    },
-                )
 
                 // Local profile switcher group card matching the concept
                 if (otherProfiles.isNotEmpty()) {
@@ -587,6 +605,58 @@ private fun MorphAvatarCircle(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PopupQuickTile(
+    @DrawableRes iconRes: Int,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tileShape = RoundedCornerShape(14.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .clip(tileShape)
+            .background(PopupCardSurface)
+            .border(
+                width = 0.75.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f)),
+                ),
+                shape = tileShape,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.90f)),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = PopupShellSurface,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        Text(
+            text = label,
+            color = Color.White,
+            fontFamily = InterFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.02).em,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

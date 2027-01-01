@@ -282,6 +282,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -963,6 +964,8 @@ class MusicService :
     val queueMoodChips = MutableStateFlow<List<com.mochyy.mochymusic.module.catalog.QueueChip>>(emptyList())
     val queueMoodLoading = MutableStateFlow(false)
     val smartQueueActive = MutableStateFlow(false)
+    val abLoopStartMs = MutableStateFlow<Long?>(null)
+    val abLoopEndMs = MutableStateFlow<Long?>(null)
     private var queueMoodSeedId: String? = null
     private var queueMoodJob: Job? = null
 
@@ -1190,6 +1193,18 @@ class MusicService :
         serviceSyncEngine.syncConnectedInBackground()
         sleepTimer = SleepTimer(scope, player)
         player.addListener(sleepTimer)
+
+        scope.launch {
+            combine(abLoopStartMs, abLoopEndMs) { a, b -> a to b }.collectLatest { (start, end) ->
+                if (start == null || end == null || end <= start + 500L) return@collectLatest
+                while (isActive) {
+                    if (playerInitialized.value && player.isPlaying && player.currentPosition >= end) {
+                        player.seekTo(start)
+                    }
+                    delay(120L)
+                }
+            }
+        }
 
         scope.launch {
             dataStore.data
@@ -3346,6 +3361,28 @@ class MusicService :
         }
     }
 
+    fun setAbLoopA(posMs: Long = if (playerInitialized.value) player.currentPosition else 0L) {
+        val clamped = posMs.coerceAtLeast(0L)
+        abLoopStartMs.value = clamped
+        val existingEnd = abLoopEndMs.value
+        if (existingEnd != null && existingEnd <= clamped + 500L) {
+            abLoopEndMs.value = null
+        }
+    }
+
+    fun setAbLoopB(posMs: Long = if (playerInitialized.value) player.currentPosition else 0L) {
+        val start = abLoopStartMs.value ?: return
+        val clamped = posMs.coerceAtLeast(0L)
+        if (clamped > start + 500L) {
+            abLoopEndMs.value = clamped
+        }
+    }
+
+    fun clearAbLoop() {
+        abLoopStartMs.value = null
+        abLoopEndMs.value = null
+    }
+
     // the songs youtube lists as related to [songId], for when its station won't load
     private suspend fun relatedSongs(songId: String, hideExplicit: Boolean, hideVideoSongs: Boolean): List<MediaItem> =
         withContext(Dispatchers.IO) {
@@ -3767,6 +3804,7 @@ class MusicService :
         lastSmartTrackStartedAtMs = nowElapsed
         lastSmartTrackDurationMs = mediaItem?.metadata?.duration?.takeIf { it > 0 }?.times(1000L) ?: 0L
         clearStreamFailure()
+        clearAbLoop()
         // A delayed retry must never seek or restart the next item.
         retryJob?.cancel()
         waitingForNetworkConnection.value = false

@@ -709,6 +709,13 @@ class PlayerConnection(
 
     fun clearUpcomingQueue() = service.clearUpcomingQueue()
 
+    val abLoopStartMs get() = service.abLoopStartMs
+    val abLoopEndMs get() = service.abLoopEndMs
+    fun setAbLoopA() = service.setAbLoopA()
+    fun setAbLoopB() = service.setAbLoopB()
+    fun clearAbLoop() = service.clearAbLoop()
+    fun startSmartRadio() = startRadioSeamlessly()
+
     fun resetSmartQueueSession() = com.mochyy.mochymusic.playback.queues.VerseSmartQueue.resetSession()
 
     fun playNext(item: MediaItem) = playNext(listOf(item))

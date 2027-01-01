@@ -32,6 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.border
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -531,7 +536,10 @@ fun LyricsScreen(
         )
     }
 
-    // holding a line opens the lyrics share with it picked, each line's place is kept so the share can lift the line from where it sits and fly it back
+    // holding a line opens a compact glass action bar (Copy / Copy + translation / Share card)
+    var heldLineAction by remember { mutableStateOf<HeldLyricLineAction?>(null) }
+    val ctxForCopy = LocalContext.current
+    BackHandler(enabled = heldLineAction != null) { heldLineAction = null }
     var shareSession by remember { mutableStateOf<LyricsShareSession?>(null) }
     val lineCoords = remember(lines) { HashMap<Int, LayoutCoordinates>() }
     val haptic = LocalHapticFeedback.current
@@ -814,7 +822,16 @@ fun LyricsScreen(
                                             followPlayback = true
                                         }
                                     },
-                                    onLongClick = { startShare(index, look.state, lineAlignment) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        heldLineAction = HeldLyricLineAction(
+                                            index = index,
+                                            state = look.state,
+                                            alignment = lineAlignment,
+                                            text = entry.text.trim(),
+                                            translation = shown.translation?.trim()?.takeIf { it.isNotEmpty() },
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -855,7 +872,146 @@ fun LyricsScreen(
     shareSession?.let { pick ->
         mediaMetadata?.let { song -> LyricsSongShare(song, pick, lines, onDismiss = { shareSession = null }) }
     }
+
+    val activeHeld = heldLineAction
+    if (activeHeld != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { heldLineAction = null },
+                ),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = (contentBottomInset + 24.dp).coerceAtLeast(32.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xE6141418))
+                    .border(
+                        width = 0.75.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f)),
+                        ),
+                        shape = RoundedCornerShape(20.dp),
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = activeHeld.text,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!activeHeld.translation.isNullOrBlank()) {
+                        Text(
+                            text = activeHeld.translation,
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 12.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable {
+                                val clipboard = ctxForCopy.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                val combined = if (!activeHeld.translation.isNullOrBlank()) {
+                                    "${activeHeld.text}\n${activeHeld.translation}"
+                                } else {
+                                    activeHeld.text
+                                }
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lyric", combined))
+                                heldLineAction = null
+                                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                    ctxForCopy.getString(R.string.verse_lyrics_copied),
+                                    iconRes = R.drawable.content_copy,
+                                )
+                            }
+                            .padding(vertical = 10.dp, horizontal = 10.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.content_copy),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (!activeHeld.translation.isNullOrBlank()) R.string.verse_lyrics_copy_with_translation
+                                else R.string.verse_lyrics_copy,
+                            ),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .clickable {
+                                val snap = activeHeld
+                                heldLineAction = null
+                                startShare(snap.index, snap.state, snap.alignment)
+                            }
+                            .padding(vertical = 10.dp, horizontal = 10.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.share),
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.verse_lyrics_share_card),
+                            color = Color.Black,
+                            fontSize = 13.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
+
+private data class HeldLyricLineAction(
+    val index: Int,
+    val state: LyricsLineState,
+    val alignment: LyricsAlignment,
+    val text: String,
+    val translation: String?,
+)
 
 /** Sentinel for "no instrumental gap is playing right now". */
 internal const val NoInterlude = Int.MIN_VALUE
