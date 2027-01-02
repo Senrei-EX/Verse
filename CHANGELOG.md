@@ -2,6 +2,12 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.2.1] — Animus
+
+### Mini Lyric Sync Fix
+- **Standalone background-vocal sections**: fixed Verse Signature's mini lyric strip dropping standalone `{bg}` (center-aligned) lyric sections and falling back to `•••` interlude dots until the next lead line resumed (for example, duet/chorus tracks from YouLyPlus).
+- **Synced timing & Lead-First fallback**: switched mini lyric indexing to `LyricsUtils.findCurrentLineIndex` (matching Fullscreen Lyrics with 300ms lead-in and outro handling) with Lead-First, Background-Fallback selection so overlapping ad-libs do not interrupt active lead lines while standalone `{bg}` lines display cleanly in subtle italic.
+
 ## [v2.2.0] — Animus
 
 ### In-App Updates, Changelog & Commits

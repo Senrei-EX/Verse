@@ -1077,7 +1077,7 @@ internal fun BitChordPlayerStyle(
     val position = rememberLivePosition(animated = !preview, preview = preview)
     val durationMs = rememberDurationMs()
     val playedSeconds = rememberPlayedSeconds(position)
-    val lyrics = rememberStyleLyrics(readings = false, loadLyrics = !preview)
+    val lyrics = rememberStyleLyrics(readings = false, loadLyrics = !preview, includeBackground = true)
 
     val trackInfo = connection?.uiState?.trackInfo?.collectAsState()?.value
     val transport = connection?.uiState?.transportState?.collectAsState()?.value
@@ -1273,8 +1273,9 @@ internal fun BitChordPlayerStyle(
 
     val lyricsPosition = position.withLyricsOffset()
     val allLines = lyrics.lines
+    val mainLines = remember(allLines) { allLines.filter { !it.isBackground } }
     var lyricPair by remember(allLines) { mutableStateOf<Pair<BitChordLyricRow1?, String?>>(null to null) }
-    LaunchedEffect(allLines, isPlaying, preview, durationMs) {
+    LaunchedEffect(allLines, mainLines, isPlaying, preview, durationMs) {
         if (preview || allLines.none { !isInterludeMarker(it.text) }) {
             lyricPair = null to null
             return@LaunchedEffect
@@ -1282,27 +1283,70 @@ internal fun BitChordPlayerStyle(
         val hasTimedLines = allLines.any { it.time > 0L }
         if (!hasTimedLines) {
             val sung = allLines.filter { !isInterludeMarker(it.text) }
-            lyricPair = sung.firstOrNull()?.text?.let { BitChordLyricRow1.Text(it) } to sung.getOrNull(1)?.text
+            val first = sung.firstOrNull()
+            lyricPair = first?.let { BitChordLyricRow1.Text(it.text, it.isBackground) } to sung.getOrNull(1)?.text
             return@LaunchedEffect
         }
         while (true) {
             val posMs = lyricsPosition.positionMs()
-            val rawIdx = allLines.indexOfLast { it.time <= posMs }
-            val nextSungIdx = ((rawIdx + 1) until allLines.size).firstOrNull { !isInterludeMarker(allLines[it].text) }
-            val nextSung = nextSungIdx?.let { allLines[it] }
-            val active = allLines.getOrNull(rawIdx)
+            val allIdx = com.mochyy.mochymusic.lyrics.LyricsUtils.findCurrentLineIndex(allLines, posMs)
+            val mainIdx = com.mochyy.mochymusic.lyrics.LyricsUtils.findCurrentLineIndex(mainLines, posMs)
             val computed: Pair<BitChordLyricRow1?, String?> = when {
-                active == null || isInterludeMarker(active.text) -> {
-                    val startMs = active?.time ?: 0L
-                    val endMs = nextSung?.time ?: durationMs.coerceAtLeast(startMs + 4_000L)
-                    BitChordLyricRow1.Interlude(startMs, endMs) to nextSung?.text
+                allIdx < 0 -> {
+                    val firstSung = allLines.firstOrNull { !isInterludeMarker(it.text) }
+                    if (firstSung == null) {
+                        null to null
+                    } else if (firstSung.time >= 4_000L) {
+                        BitChordLyricRow1.Interlude(0L, firstSung.time) to firstSung.text
+                    } else {
+                        val secondSung = allLines.dropWhile { it !== firstSung }.drop(1).firstOrNull { !isInterludeMarker(it.text) }
+                        BitChordLyricRow1.Text(firstSung.text, firstSung.isBackground) to secondSung?.text
+                    }
+                }
+                allIdx >= allLines.size -> {
+                    val lastSung = allLines.lastOrNull { !isInterludeMarker(it.text) }
+                    lastSung?.let { BitChordLyricRow1.Text(it.text, it.isBackground) } to null
                 }
                 else -> {
-                    val lineEndMs = active.words?.lastOrNull()?.endTime?.let { (it * 1000.0).toLong() }
-                    if (lineEndMs != null && nextSung != null && (nextSung.time - lineEndMs) >= 4_000L && posMs >= lineEndMs + 400L) {
-                        BitChordLyricRow1.Interlude(lineEndMs, nextSung.time) to nextSung.text
+                    val candidate = allLines[allIdx]
+                    val (active, activeIdxInAll) = if (!candidate.isBackground) {
+                        candidate to allIdx
                     } else {
-                        BitChordLyricRow1.Text(active.text) to nextSung?.text
+                        val mainActive = mainLines.getOrNull(mainIdx)
+                        val mainWordEndMs = mainActive?.words?.lastOrNull()?.endTime?.let { (it * 1000.0).toLong() }
+                        val mainStillSinging = mainActive != null && (
+                            (mainWordEndMs != null && posMs < mainWordEndMs + 250L) ||
+                                (mainWordEndMs == null && (candidate.time - mainActive.time) in 0L..1_199L)
+                            )
+                        if (mainStillSinging && mainActive != null) {
+                            val resolvedIdx = allLines.indexOfFirst { it === mainActive }.takeIf { it >= 0 } ?: allIdx
+                            mainActive to resolvedIdx
+                        } else {
+                            candidate to allIdx
+                        }
+                    }
+                    val activeEndMs = active.words?.lastOrNull()?.endTime?.let { (it * 1000.0).toLong() }
+                    val nextSungIdx = ((activeIdxInAll + 1) until allLines.size).firstOrNull { idx ->
+                        val entry = allLines[idx]
+                        if (isInterludeMarker(entry.text)) return@firstOrNull false
+                        if (!active.isBackground && entry.isBackground && activeEndMs != null && entry.time <= activeEndMs + 250L) {
+                            return@firstOrNull false
+                        }
+                        true
+                    }
+                    val nextSung = nextSungIdx?.let { allLines[it] }
+                    when {
+                        isInterludeMarker(active.text) -> {
+                            val startMs = active.time
+                            val endMs = nextSung?.time ?: durationMs.coerceAtLeast(startMs + 4_000L)
+                            BitChordLyricRow1.Interlude(startMs, endMs) to nextSung?.text
+                        }
+                        activeEndMs != null && nextSung != null && (nextSung.time - activeEndMs) >= 4_000L && posMs >= activeEndMs + 400L -> {
+                            BitChordLyricRow1.Interlude(activeEndMs, nextSung.time) to nextSung.text
+                        }
+                        else -> {
+                            BitChordLyricRow1.Text(active.text, active.isBackground) to nextSung?.text
+                        }
                     }
                 }
             }
@@ -2649,7 +2693,7 @@ private fun BitChordSongInfoRow(
 }
 
 private sealed interface BitChordLyricRow1 {
-    data class Text(val text: String) : BitChordLyricRow1
+    data class Text(val text: String, val isBackground: Boolean = false) : BitChordLyricRow1
     data class Interlude(val startMs: Long, val endMs: Long) : BitChordLyricRow1
 }
 
@@ -2741,9 +2785,10 @@ private fun BitChordLyricStrip(
                             )
                             is BitChordLyricRow1.Text -> Text(
                                 text = row1.text,
-                                color = Color.White.copy(alpha = 0.94f),
+                                color = Color.White.copy(alpha = if (row1.isBackground) 0.84f else 0.94f),
                                 fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.SemiBold,
+                                fontStyle = if (row1.isBackground) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
                                 fontSize = 14.5.sp,
                                 lineHeight = 19.sp,
                                 letterSpacing = (-0.2).sp,

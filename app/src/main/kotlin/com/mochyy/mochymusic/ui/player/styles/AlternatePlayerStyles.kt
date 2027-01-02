@@ -577,7 +577,11 @@ private fun CreditLine(text: String, color: Color, style: androidx.compose.ui.te
 
 // the current song's synced lines without background vocals, with pronunciation and translation filled in like the lyrics page when readings is on, lyrics without timings show nothing since a style performs lines in time
 @Composable
-internal fun rememberStyleLyrics(readings: Boolean, loadLyrics: Boolean = readings): StyleLyrics {
+internal fun rememberStyleLyrics(
+    readings: Boolean,
+    loadLyrics: Boolean = readings,
+    includeBackground: Boolean = false,
+): StyleLyrics {
     val connection = LocalPlayerConnection.current
     val lyricsEntity = connection?.currentLyrics?.collectAsState(initial = null)?.value
     val all = remember(lyricsEntity?.lyrics) {
@@ -598,7 +602,9 @@ internal fun rememberStyleLyrics(readings: Boolean, loadLyrics: Boolean = readin
             com.mochyy.mochymusic.ui.player.LyricsReadings(all, metadata?.id, com.mochyy.mochymusic.LocalDatabase.current, lyricsEntity)
         }
     }
-    val lines = remember(all) { all.filter { !it.isBackground && it.text.isNotBlank() } }
+    val lines = remember(all, includeBackground) {
+        all.filter { (includeBackground || !it.isBackground) && it.text.isNotBlank() }
+    }
     return remember(lyricsEntity?.id, lines) { StyleLyrics(lyricsEntity?.id, lines) }
 }
 
