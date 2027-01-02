@@ -976,9 +976,10 @@ internal fun BitChordPlayerStyle(
     val larp = rememberLarpMode()
     val badgeStyle by rememberEnumPreference(BitChordBadgeStyleKey, BitChordBadgeStyle.APPLE)
     val badgeUi = remember(facts, larp, badgeStyle) {
+        val larpText = larp?.let { larpBadgeText(it) }
         when {
-            larp != null -> AudioBadgeUi(
-                label = larpBadgeText(larp),
+            larpText != null -> AudioBadgeUi(
+                label = larpText,
                 icon = AudioBadgeIcon.APPLE_LOSSLESS,
             )
             else -> resolveAudioBadge(

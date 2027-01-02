@@ -41,7 +41,6 @@ object VerseSettingsBackup {
         BitChordVibrantChromeKey,
         BitChordShowVolumeBarKey,
         BitChordShowQualityBadgeKey,
-    BitChordBadgeStyleKey,
         BitChordShowOutputNameKey,
         BitChordShowTotalDurationKey,
         AutoExportDownloadsKey,
@@ -61,6 +60,7 @@ object VerseSettingsBackup {
         BitChordSwipeUpActionKey,
         BitChordDoubleTapActionKey,
         BitChordHandleStyleKey,
+        BitChordBadgeStyleKey,
         AutoExportQualityFilterKey,
         AutoExportFolderLayoutKey,
     )
