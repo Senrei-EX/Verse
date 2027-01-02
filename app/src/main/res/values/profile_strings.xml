@@ -41,7 +41,6 @@
     <string name="about_verse_creator_name">Senrei</string>
     <string name="about_verse_creator_role">@Senrei-EX · Creator &amp; Maintainer</string>
     <string name="about_verse_creator_badge">CREATOR</string>
-    <string name="about_verse_by_senrei">by Senrei</string>
     <string name="about_verse_mochy_title">Mochy-Music</string>
     <string name="about_verse_mochy_desc">Core player engine, themes, modules &amp; audio pipeline</string>
     <string name="about_verse_bitchord_title">BitChord</string>

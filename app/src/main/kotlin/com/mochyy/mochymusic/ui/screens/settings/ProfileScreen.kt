@@ -1833,47 +1833,18 @@ private fun VerseSignatureAboutCard(
                     ),
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.about_verse_credits_hint),
-                        style = TextStyle(
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.52f),
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.075f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.13f), CircleShape)
-                            .padding(start = 4.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
-                    ) {
-                        SenreiGithubAvatar(size = 18.dp, borderAlpha = 0.22f)
-                        Text(
-                            text = stringResource(R.string.about_verse_by_senrei),
-                            style = TextStyle(
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp,
-                                letterSpacing = (-0.1).sp,
-                                color = Color.White.copy(alpha = 0.86f),
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.about_verse_credits_hint),
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.52f),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
