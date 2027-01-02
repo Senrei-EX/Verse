@@ -73,18 +73,22 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.mochyy.mochymusic.LocalArtworkColor
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.constants.OfflineModeKey
 import com.mochyy.mochymusic.constants.ProfilePicUriKey
 import com.mochyy.mochymusic.constants.UsernameKey
 import com.mochyy.mochymusic.profiles.MochyProfile
 import com.mochyy.mochymusic.profiles.ProfileActions
 import com.mochyy.mochymusic.profiles.Profiles
+import com.mochyy.mochymusic.ui.component.AppSwitch
 import com.mochyy.mochymusic.ui.component.PopupSheetHandle
 import com.mochyy.mochymusic.ui.component.PopupSheetState
 import com.mochyy.mochymusic.ui.component.navigateToTab
 import com.mochyy.mochymusic.ui.motion.spring
 import com.mochyy.mochymusic.ui.screens.Screens
+import com.mochyy.mochymusic.ui.screens.profile.showEditProfileSheet
 import com.mochyy.mochymusic.ui.screens.recap.lerpF
 import com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.Onb
@@ -103,7 +107,7 @@ private val PopupOuterPadding = 10.dp
 private val PopupCornerRadius = 26.dp
 private val HeroTopPadding = 20.dp
 private val HeroAvatarSize = 68.dp
-private val PopupMaxWidth = 252.dp
+private val PopupMaxWidth = 284.dp
 
 /**
  * Coordinates the anchored top-right profile popup whose container expands out of the tapped profile
@@ -317,6 +321,8 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
 
         // Hidden intrinsic-height measurer so the very first animation frame knows the exact target height
         val scrollState = rememberScrollState()
+        val (offlineModeOn, setOfflineModeOn) = rememberPreference(OfflineModeKey, false)
+        val ambientColor = LocalArtworkColor.current
         val popupContent: @Composable (showRealAvatar: Boolean) -> Unit = { showRealAvatar ->
             Column(
                 modifier = Modifier
@@ -326,35 +332,44 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                     .padding(PopupOuterPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Top dotted hero card matching the concept
+                // Top Verse Ambient Glass hero header (replaces Mochy dot-grid)
+                val heroCardShape = RoundedCornerShape(20.dp)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(PopupCardSurface)
+                        .clip(heroCardShape)
+                        .background(Color(0xFF19191D))
                         .drawBehind {
-                            val spacing = 14.dp.toPx()
-                            val radius = 1.dp.toPx()
-                            val dotColor = Color.White.copy(alpha = 0.08f)
-                            var y = spacing * 0.6f
-                            while (y < size.height) {
-                                var x = spacing * 0.6f
-                                while (x < size.width) {
-                                    drawCircle(color = dotColor, radius = radius, center = Offset(x, y))
-                                    x += spacing
-                                }
-                                y += spacing
-                            }
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        ambientColor.copy(alpha = 0.26f),
+                                        ambientColor.copy(alpha = 0.08f),
+                                        Color.Transparent,
+                                    ),
+                                    center = Offset(size.width * 0.5f, size.height * 0.26f),
+                                    radius = size.width * 0.78f,
+                                ),
+                            )
                         }
+                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), heroCardShape)
                         .padding(top = HeroTopPadding, bottom = 18.dp, start = 14.dp, end = 14.dp),
                 ) {
-                    // Avatar slot: stays invisible while the flying morph avatar is gliding in/out, then takes over once settled
+                    // Avatar slot with 1-tap edit badge
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(HeroAvatarSize)
-                            .graphicsLayer { alpha = if (showRealAvatar) 1f else 0f },
+                            .graphicsLayer { alpha = if (showRealAvatar) 1f else 0f }
+                            .clickable(enabled = switchingId == null && !controller.isClosing && showRealAvatar) {
+                                controller.dismiss()
+                                popupSheets.showEditProfileSheet(
+                                    currentName = displayName,
+                                    currentPhoto = rawActivePhoto,
+                                    profileId = activeProfile?.id,
+                                )
+                            },
                     ) {
                         MorphAvatarCircle(
                             profile = activeProfile,
@@ -362,8 +377,24 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                             borderAlpha = 1f,
                             modifier = Modifier.fillMaxSize(),
                         )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF27272C))
+                                .border(1.5.dp, Color(0xFF19191D), CircleShape),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.edit),
+                                contentDescription = stringResource(R.string.verse_profile_edit),
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(11.dp))
                     Text(
                         text = displayName,
                         color = Color.White,
@@ -374,65 +405,80 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Text(
+                        text = stringResource(
+                            if (offlineModeOn) R.string.verse_profile_status_offline
+                            else R.string.verse_profile_status_online,
+                        ),
+                        color = if (offlineModeOn) Color(0xFFF59E0B) else Color.White.copy(alpha = 0.52f),
+                        fontFamily = InterFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape)
                             .clickable(enabled = switchingId == null && !controller.isClosing) {
                                 controller.dismiss()
                                 navController.navigateToTab(Screens.Settings.route)
                             }
-                            .padding(horizontal = 13.dp, vertical = 5.dp),
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.profiles_mochy_page),
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = Color.White.copy(alpha = 0.94f),
                             fontFamily = InterFontFamily,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.arrow_forward),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier.size(13.dp),
                         )
                     }
                 }
 
-                // Balanced 2-column quick action tiles (Socials removed since it is disconnected)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (showEditHome) {
-                        PopupQuickTile(
-                            iconRes = R.drawable.edit,
-                            label = stringResource(R.string.profiles_edit_home),
-                            enabled = switchingId == null && !controller.isClosing,
-                            onClick = {
-                                controller.dismiss()
-                                popupSheets.showEditHomeSheet()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        PopupQuickTile(
-                            iconRes = R.drawable.settings,
-                            label = stringResource(R.string.settings),
-                            enabled = switchingId == null && !controller.isClosing,
-                            onClick = {
-                                controller.dismiss()
-                                navController.navigate(SettingsListRoute)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        PopupQuickTile(
-                            iconRes = R.drawable.settings,
-                            label = stringResource(R.string.settings),
-                            enabled = switchingId == null && !controller.isClosing,
-                            onClick = {
-                                controller.dismiss()
-                                navController.navigate(SettingsListRoute)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                // Balanced 2x2 quick action grid
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (showEditHome) {
+                            PopupQuickTile(
+                                iconRes = R.drawable.edit,
+                                label = stringResource(R.string.profiles_edit_home),
+                                enabled = switchingId == null && !controller.isClosing,
+                                onClick = {
+                                    controller.dismiss()
+                                    popupSheets.showEditHomeSheet()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            PopupQuickTile(
+                                iconRes = R.drawable.edit,
+                                label = stringResource(R.string.verse_profile_edit),
+                                enabled = switchingId == null && !controller.isClosing,
+                                onClick = {
+                                    controller.dismiss()
+                                    popupSheets.showEditProfileSheet(
+                                        currentName = displayName,
+                                        currentPhoto = rawActivePhoto,
+                                        profileId = activeProfile?.id,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         PopupQuickTile(
                             iconRes = R.drawable.stats,
                             label = stringResource(R.string.verse_profile_stats),
@@ -444,9 +490,68 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                             modifier = Modifier.weight(1f),
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PopupQuickTile(
+                            iconRes = R.drawable.download,
+                            label = stringResource(R.string.verse_profile_downloads),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                navController.navigate("auto_playlist/downloaded")
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PopupQuickTile(
+                            iconRes = R.drawable.settings,
+                            label = stringResource(R.string.settings),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                navController.navigate(SettingsListRoute)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
-                // Local profile switcher group card matching the concept
+                // 1-tap Offline Mode toggle row
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(PopupCardSurface)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+                        .clickable(enabled = switchingId == null && !controller.isClosing) {
+                            setOfflineModeOn(!offlineModeOn)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.offline),
+                        contentDescription = null,
+                        tint = if (offlineModeOn) Color(0xFFF59E0B) else Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.verse_profile_offline_toggle),
+                        color = Color.White.copy(alpha = 0.90f),
+                        fontFamily = InterFontFamily,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppSwitch(
+                        checked = offlineModeOn,
+                        onCheckedChange = setOfflineModeOn,
+                    )
+                }
+
+                // Local profile switcher group card
                 if (otherProfiles.isNotEmpty()) {
                     Column(
                         modifier = Modifier

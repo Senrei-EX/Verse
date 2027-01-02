@@ -55,23 +55,10 @@ class SpecialPacks @Inject constructor(
     /** what's on offer today, for the module manager's own shelf; "never" only silences the sheet, not the shelf */
     val offered: StateFlow<List<SpecialPack>> = _offered.asStateFlow()
 
-    /** the pack to ask about before the app shows, from what's already on the phone so the launch never waits for the network */
-    suspend fun due(): SpecialPack? = withContext(Dispatchers.IO) {
-        val today = SpecialPack.today()
-        val packs = list.local()?.let { SpecialPack.parse(it, today) }.orEmpty().filter { it.offeredOn(today) }
-        _offered.value = packs
-        if (packs.isEmpty()) return@withContext null
-        packs.firstOrNull { !saidNever(it) && prefs.getString(LaterKey + it.id, null) != today && !had(it) }
-    }
+    suspend fun due(): SpecialPack? = null
 
-    /** fetches the newest list in the background, what it brings is asked about on the next launch */
-    suspend fun refresh() = withContext(Dispatchers.IO) {
-        val today = SpecialPack.today()
-        if (prefs.getString(CheckedKey, null) == today && _offered.value.isNotEmpty()) return@withContext
-        val bytes = list.refresh(client) ?: return@withContext
-        prefs.edit { putString(CheckedKey, today) }
-        _offered.value = SpecialPack.parse(bytes, today).filter { it.offeredOn(today) }
-    }
+    /** disabled in Verse so the app never polls Mochy's upstream specials feed */
+    suspend fun refresh() = Unit
 
     /** not today, it asks again another day while the pack is still on offer */
     fun later(pack: SpecialPack) = prefs.edit { putString(LaterKey + pack.id, SpecialPack.today()) }

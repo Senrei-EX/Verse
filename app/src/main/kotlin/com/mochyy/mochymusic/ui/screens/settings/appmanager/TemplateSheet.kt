@@ -65,7 +65,7 @@ internal fun templateName(id: String, savedName: String? = null): String = when 
     GraphTemplates.LightId -> stringResource(R.string.template_light)
     GraphTemplates.CustomId -> stringResource(R.string.template_custom)
     else -> when {
-        GraphTemplates.packIdOf(id) != null -> stringResource(R.string.template_pack, savedName.orEmpty())
+        GraphTemplates.packIdOf(id) != null -> stringResource(R.string.template_pack, cleanPackDisplayName(savedName.orEmpty()))
         else -> savedName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.template_custom)
     }
 }

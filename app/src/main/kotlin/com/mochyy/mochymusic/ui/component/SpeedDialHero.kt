@@ -153,7 +153,7 @@ private fun SpeedDialTiles(covers: List<String>) {
                         // a short speed dial repeats, staggered a step per row so the same cover never stacks
                         val url = covers[(row * TileColumns + column + row) % covers.size]
                         AsyncImage(
-                            model = url.resize(360, 360),
+                            model = url.resize(544, 544),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             placeholder = blank,

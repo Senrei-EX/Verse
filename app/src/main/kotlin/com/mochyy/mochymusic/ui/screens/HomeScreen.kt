@@ -527,6 +527,7 @@ private fun HomeShell() {
     val profileImageUrl = profilePicUri
         .takeIf { it.isNotBlank() }
         ?.let { if (it.contains("://")) it else "file://$it" }
+    val profileImageRequest = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(profileImageUrl, sizePx = 128)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -554,7 +555,7 @@ private fun HomeShell() {
                     top = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 14.dp,
                     bottom = 16.dp,
                     start = HomeContentInset,
-                    end = 30.dp
+                    end = HomeContentInset
                 ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -575,13 +576,14 @@ private fun HomeShell() {
             ) {
                 if (profileImageUrl != null) {
                     AsyncImage(
-                        model = profileImageUrl,
+                        model = profileImageRequest,
                         placeholder = painterResource(R.drawable.person),
                         error = painterResource(R.drawable.person),
                         contentDescription = stringResource(R.string.profile_label),
                         modifier = Modifier.lookCover()
                             .size(36.dp)
-                            .clip(CircleShape),
+                            .clip(CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
                         contentScale = ContentScale.Crop
                     )
                 } else {
@@ -750,6 +752,7 @@ fun HomeScreen(
     val profileImageUrl = profilePicUri
         .takeIf { it.isNotBlank() }
         ?.let { if (it.contains("://")) it else "file://$it" }
+    val profileImageRequest = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(profileImageUrl, sizePx = 128)
         ?: accountImageUrl
     val profileImageRequest = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(profileImageUrl, sizePx = 128)
 
@@ -972,9 +975,86 @@ fun HomeScreen(
     // the year's story leads the hero from the 1st of december to the 6th of january, and opens from it
     val rewrapCard = if (usesHero) com.mochyy.mochymusic.ui.component.rememberRewrapHero() else null
 
-    // the speed dial's covers for the hero card, and the sheet it summons
+    // monthly recap, liked mix, offline ready and artist spotlight cards for the hero banner
+    val (forceMonthlyRecap) = rememberPreference(com.mochyy.mochymusic.constants.ForceMonthlyRecapKey, false)
+    val heroDatabase = com.mochyy.mochymusic.LocalDatabase.current
+    val monthlyRecapCard by androidx.compose.runtime.produceState<com.mochyy.mochymusic.ui.component.MonthlyRecapHeroItem?>(
+        initialValue = null,
+        usesHero,
+        forceMonthlyRecap,
+        heroDatabase,
+    ) {
+        if (!usesHero) { value = null; return@produceState }
+        val avail = runCatching {
+            com.mochyy.mochymusic.ui.screens.recap.RecapRepository.recapFor(
+                heroDatabase,
+                java.time.LocalDate.now(),
+                force = forceMonthlyRecap,
+            )
+        }.getOrNull()
+        val ready = avail as? com.mochyy.mochymusic.ui.screens.recap.RecapAvailability.Ready
+        value = ready?.let { r ->
+            val cover = r.stats.topSongs.firstOrNull { com.mochyy.mochymusic.ui.component.isSharpSquareCoverUrl(it.thumbnailUrl) }?.thumbnailUrl
+                ?: r.stats.topSongs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+                ?: r.stats.topArtists.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+            com.mochyy.mochymusic.ui.component.MonthlyRecapHeroItem(
+                monthLabel = r.stats.range.label,
+                thumbnailUrl = cover,
+                open = { navController.navigate("stats") },
+            )
+        }
+    }
+    val likedSongsForHero by remember(usesHero, heroDatabase) {
+        if (usesHero) heroDatabase.likedSongsByRowIdAsc()
+        else kotlinx.coroutines.flow.flowOf(emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val likedMixCard = if (!usesHero || likedSongsForHero.size < 5) null else remember(likedSongsForHero, playerConnection) {
+        val cover = likedSongsForHero.firstOrNull { com.mochyy.mochymusic.ui.component.isSharpSquareCoverUrl(it.thumbnailUrl) }?.thumbnailUrl
+            ?: likedSongsForHero.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+        com.mochyy.mochymusic.ui.component.LikedMixHeroItem(
+            count = likedSongsForHero.size,
+            thumbnailUrl = cover,
+            playMix = {
+                val items = likedSongsForHero.shuffled().map { it.toMediaItem() }
+                if (items.isNotEmpty()) playerConnection.playQueue(ListQueue(title = "Liked Songs", items = items))
+            },
+        )
+    }
+    val downloadedForHero by remember(usesHero, heroDatabase) {
+        if (usesHero) heroDatabase.downloadedSongsByCreateDateAsc()
+        else kotlinx.coroutines.flow.flowOf(emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val offlineReadyCard = if (!usesHero || downloadedForHero.size < 3) null else remember(downloadedForHero, playerConnection) {
+        val cover = downloadedForHero.firstOrNull { com.mochyy.mochymusic.ui.component.isSharpSquareCoverUrl(it.thumbnailUrl) }?.thumbnailUrl
+            ?: downloadedForHero.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+        com.mochyy.mochymusic.ui.component.OfflineReadyHeroItem(
+            count = downloadedForHero.size,
+            thumbnailUrl = cover,
+            playOffline = {
+                val items = downloadedForHero.shuffled().map { it.toMediaItem() }
+                if (items.isNotEmpty()) playerConnection.playQueue(ListQueue(title = "Offline Mix", items = items))
+            },
+        )
+    }
+    val artistSpotlightCard = if (!usesHero) null else remember(libraryArtists) {
+        val picked = libraryArtists.firstOrNull { com.mochyy.mochymusic.ui.component.isSharpSquareCoverUrl(it.thumbnailUrl) }
+            ?: libraryArtists.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
+        picked?.let {
+            com.mochyy.mochymusic.ui.component.ArtistSpotlightHeroItem(
+                artistId = it.id,
+                artistName = it.title,
+                thumbnailUrl = it.thumbnailUrl,
+            )
+        }
+    }
+
+    // the speed dial's covers for the hero card, preferring sharp square covers first
     val speedDialCovers = if (!usesHero) emptyList() else remember(speedDialItems) {
-        speedDialItems.mapNotNull { it.thumbnail?.takeIf(String::isNotEmpty) }.distinct().take(16)
+        speedDialItems
+            .mapNotNull { it.thumbnail?.takeIf(String::isNotEmpty) }
+            .distinct()
+            .sortedByDescending { com.mochyy.mochymusic.ui.component.isSharpSquareCoverUrl(it) }
+            .take(16)
     }
     val guestName = stringResource(R.string.ui_account_guest)
     val speedDialOwner = accountName.takeUnless { it.isBlank() || it == guestName }
@@ -1385,6 +1465,10 @@ fun HomeScreen(
                                 rewrap = rewrapCard,
                                 onOpenRewrap = remember(menuState) { { menuState.showRewarpStory() } },
                                 onShareRewrap = remember(menuState) { { card -> menuState.showRewrapCard(card.bundle) } },
+                                monthlyRecap = monthlyRecapCard,
+                                likedMix = likedMixCard,
+                                offlineReady = offlineReadyCard,
+                                artistSpotlight = artistSpotlightCard,
                                 modifier = Modifier.launchRise(order = 1),
                             )
                         }
@@ -1491,9 +1575,11 @@ fun HomeScreen(
 
                 // nothing but bones while the launch intro plays; the rows reveal once it lands
                 if (!launchHold) homeSections.forEach { section ->
+                    var emittedSection = false
                     when (section) {
                         HomeSection.Pinned -> {
                             pinnedItems.takeIf { it.isNotEmpty() }?.let { items ->
+                                emittedSection = true
                                 homeItem("pinned_title", revealSeen, "title") {
                                     HomeSectionTitle(title = stringResource(R.string.library_pinned))
                                 }
@@ -1504,6 +1590,7 @@ fun HomeScreen(
                         }
                         HomeSection.RecentlyPlayed -> {
                             recentlyPlayed?.takeIf { it.isNotEmpty() }?.let { items ->
+                                emittedSection = true
                                 homeItem("recently_played_title", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = stringResource(R.string.recently_played),
@@ -1517,6 +1604,7 @@ fun HomeScreen(
                         }
                         HomeSection.MostPlayed -> {
                             mostPlayedSongsForHome?.takeIf { it.isNotEmpty() }?.let { mostPlayed ->
+                                emittedSection = true
                                 homeItem("most_played_title", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = stringResource(R.string.home_most_played),
@@ -1537,6 +1625,7 @@ fun HomeScreen(
                         }
                         HomeSection.History -> {
                             recentHistorySongs?.takeIf { it.isNotEmpty() }?.let { history ->
+                                emittedSection = true
                                 homeItem("history_title", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = stringResource(R.string.home_history),
@@ -1557,6 +1646,7 @@ fun HomeScreen(
                         }
                         HomeSection.FromTheCommunity -> {
                             communityPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
+                                emittedSection = true
                                 homeItem("community_playlists_title", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = stringResource(R.string.from_the_community),
@@ -1570,6 +1660,7 @@ fun HomeScreen(
                         }
                         HomeSection.ArtistList -> {
                             artistListItems?.takeIf { it.isNotEmpty() }?.let { items ->
+                                emittedSection = true
                                 homeItem("artist_list_title", revealSeen, "title") {
                                     // just a title: each box below is its own artist's page
                                     HomeSectionTitle(title = stringResource(R.string.artist_list))
@@ -1581,6 +1672,7 @@ fun HomeScreen(
                         }
                         HomeSection.AllTimeHits -> {
                             allTimeHits?.takeIf { it.isNotEmpty() }?.let { hits ->
+                                emittedSection = true
                                 homeItem("all_time_hits_title", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = stringResource(R.string.all_time_hits),
@@ -1595,6 +1687,7 @@ fun HomeScreen(
                         HomeSection.LiveShows, HomeSection.MusicVideos -> {
                             val isLive = section == HomeSection.LiveShows
                             (if (isLive) liveRow else musicVideoRow)?.takeIf { it.isNotEmpty() }?.let { videos ->
+                                emittedSection = true
                                 homeItem("${section.id}_title", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = stringResource(if (isLive) R.string.live_shows else R.string.music_videos_for_you),
@@ -1608,6 +1701,7 @@ fun HomeScreen(
                         }
                         is HomeSection.Category -> {
                             homeCategories?.firstOrNull { it.id == section.categoryId }?.let { category ->
+                                emittedSection = true
                                 homeItem("${section.id}_title", revealSeen, "title") {
                                     val title = when (category.kind) {
                                         HomeCategory.Kind.NewFromArtists -> stringResource(R.string.home_new_from_your_artists)
@@ -1659,11 +1753,14 @@ fun HomeScreen(
                         }
                         HomeSection.AccountPlaylists -> {
                             if (!localPlaylists.isNullOrEmpty() || !accountPlaylists.isNullOrEmpty()) {
+                                emittedSection = true
+                                val hasNamedOwner = accountName.isNotBlank() && accountName != guestName
                                 homeItem("account_playlists_title", revealSeen, "title") {
                                     Box {
                                         HomeSectionTitle(
-                                            label = stringResource(R.string.home_your_playlists),
-                                            title = accountName,
+                                            label = if (hasNamedOwner) stringResource(R.string.home_your_playlists) else null,
+                                            title = if (hasNamedOwner) accountName else stringResource(R.string.home_your_playlists),
+                                            onClick = { navController.navigateToTab(Screens.Library.route) },
                                             thumbnail = {
                                                 if (profileImageUrl != null) {
                                                     AsyncImage(
@@ -1720,6 +1817,7 @@ fun HomeScreen(
                         }
                         HomeSection.DontForgetTheseSongs -> {
                             forgottenFavorites?.takeIf { it.isNotEmpty() }?.let { forgottenFavorites ->
+                                emittedSection = true
                                 homeItem("forgotten_favorites_title", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = stringResource(R.string.dont_forget_these_songs),
@@ -1741,6 +1839,7 @@ fun HomeScreen(
                         HomeSection.RecommendedForYou -> {
                             val recs = userRecommendedSongs
                             if (recs.isNotEmpty()) {
+                                emittedSection = true
                                 val owner = speedDialOwner
                                 homeItem("recommended_for_you_title", revealSeen, "title") {
                                     HomeSectionTitle(
@@ -1782,6 +1881,7 @@ fun HomeScreen(
                         is HomeSection.HomePageSection -> {
                             val sectionData = homePage?.sections?.getOrNull(section.index)
                             sectionData?.let {
+                                emittedSection = true
                                 homeItem("home_section_title_${section.id}", revealSeen, "title") {
                                     HomeSectionTitle(
                                         title = sectionData.title,
@@ -1844,8 +1944,10 @@ fun HomeScreen(
                         }
                     }
 
-                    item(key = "section_spacer_${section.id}", contentType = "spacer") {
-                        Spacer(modifier = Modifier.height(34.dp))
+                    if (emittedSection) {
+                        item(key = "section_spacer_${section.id}", contentType = "spacer") {
+                            Spacer(modifier = Modifier.height(30.dp))
+                        }
                     }
                 }
 
@@ -2023,7 +2125,8 @@ fun HomeScreen(
                                             contentDescription = stringResource(R.string.profile_label),
                                             modifier = avatarBoundsModifier
                                                 .size(36.dp)
-                                                .clip(CircleShape),
+                                                .clip(CircleShape)
+                                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
                                             contentScale = ContentScale.Crop
                                         )
                                     } else {

@@ -125,7 +125,88 @@ fun StorageScreen(navController: NavController, viewModel: StorageViewModel = hi
         PlaceButtons(viewModel, downloadCount = downloads?.size ?: 0)
 
         Spacer(Modifier.height(26.dp))
+        VerseToolsStorageSection()
+
+        Spacer(Modifier.height(26.dp))
         TransferSection()
+    }
+}
+
+@Composable
+private fun VerseToolsStorageSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val downloadExporter = remember(context) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            com.mochyy.mochymusic.playback.DownloadExporterEntryPoint::class.java,
+        ).downloadExporter()
+    }
+    val backupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                com.mochyy.mochymusic.utils.VerseSettingsBackup.exportToUri(context, uri)
+            }.onSuccess { res ->
+                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                    context.getString(R.string.verse_hub_backup_ok, res.count),
+                )
+            }.onFailure {
+                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                    context.getString(R.string.verse_hub_backup_fail),
+                )
+            }
+        }
+    }
+    val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                com.mochyy.mochymusic.utils.VerseSettingsBackup.importFromUri(context, uri)
+            }.onSuccess { res ->
+                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                    context.getString(R.string.verse_hub_restore_ok, res.count),
+                )
+            }.onFailure {
+                com.mochyy.mochymusic.ui.component.TopToaster.show(
+                    context.getString(R.string.verse_hub_restore_fail),
+                )
+            }
+        }
+    }
+
+    SectionText(stringResource(R.string.verse_storage_tools_title))
+    Spacer(Modifier.height(14.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StorageActionButton(
+            label = stringResource(R.string.verse_hub_scan_local),
+            detail = stringResource(R.string.verse_hub_scan_local_desc),
+            onClick = {
+                scope.launch {
+                    val res = downloadExporter.syncLocalFiles()
+                    val msg = if (res.repaired == 0) {
+                        context.getString(R.string.verse_hub_scan_done_clean, res.checked)
+                    } else {
+                        context.getString(R.string.verse_hub_scan_done_repaired, res.checked, res.repaired)
+                    }
+                    com.mochyy.mochymusic.ui.component.TopToaster.show(msg)
+                }
+            },
+        )
+        StorageActionButton(
+            label = stringResource(R.string.verse_hub_backup_settings),
+            detail = stringResource(R.string.verse_hub_backup_settings_desc),
+            onClick = { backupLauncher.launch("verse-settings-backup.json") },
+        )
+        StorageActionButton(
+            label = stringResource(R.string.verse_hub_restore_settings),
+            detail = stringResource(R.string.verse_hub_restore_settings_desc),
+            onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+        )
     }
 }
 

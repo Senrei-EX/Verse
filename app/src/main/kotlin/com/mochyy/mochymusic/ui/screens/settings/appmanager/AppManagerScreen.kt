@@ -312,7 +312,7 @@ private fun packRows(packs: List<com.mochyy.mochymusic.modules.pack.InstalledPac
         }
         PackRowData(
             id = pack.packId,
-            name = pack.name,
+            name = cleanPackDisplayName(pack.name),
             icon = pack.iconPath,
             summary = summary,
             complete = PackCoverage.isComplete(pack.capabilities),
@@ -320,6 +320,9 @@ private fun packRows(packs: List<com.mochyy.mochymusic.modules.pack.InstalledPac
         )
     }
 }
+
+private val MochyDisplayRegex = Regex("(?i)\\bmochy\\b")
+internal fun cleanPackDisplayName(raw: String): String = raw.replace(MochyDisplayRegex, "Verse")
 
 @Composable
 private fun TopBar(template: String, dimmed: () -> Boolean, onBack: () -> Unit, onTemplates: () -> Unit, onAdd: () -> Unit) {

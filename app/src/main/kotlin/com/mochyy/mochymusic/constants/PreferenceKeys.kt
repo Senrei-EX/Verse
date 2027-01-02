@@ -73,6 +73,24 @@ val HomeStyleKey = stringPreferencesKey("homeStyle")
 val HomeSectionOrderKey = stringPreferencesKey("homeSectionOrder")
 val HomeHiddenSectionsKey = stringPreferencesKey("homeHiddenSections")
 
+enum class HeroBlurStyle(@StringRes val labelRes: Int) {
+    CRISP(R.string.verse_hero_blur_crisp),
+    BALANCED(R.string.verse_hero_blur_balanced),
+    SOFT(R.string.verse_hero_blur_soft),
+}
+
+enum class HeroSlideSpeed(@StringRes val labelRes: Int, val millis: Long) {
+    OFF(R.string.verse_hero_speed_off, 0L),
+    FAST(R.string.verse_hero_speed_fast, 4_000L),
+    NORMAL(R.string.verse_hero_speed_normal, 6_000L),
+    SLOW(R.string.verse_hero_speed_slow, 10_000L),
+}
+
+val HeroBlurStyleKey = stringPreferencesKey("verseHeroBlurStyle")
+val HeroSlideSpeedKey = stringPreferencesKey("verseHeroSlideSpeed")
+val HeroShowIndicatorKey = booleanPreferencesKey("verseHeroShowIndicator")
+val HeroDisabledCardsKey = stringPreferencesKey("verseHeroDisabledCards")
+
 // how playlist and album headers are laid out at the top of the page
 enum class PlaylistStyle(@StringRes val labelRes: Int) {
     FLOW(R.string.final_playlist_style_flow),

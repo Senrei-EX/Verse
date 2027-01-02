@@ -347,7 +347,7 @@ fun ProfileScreen(navController: NavController) {
     }
     val measurer = rememberTextMeasurer()
     val giant = remember {
-        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(HeaderSurfaceText, StoryTextDark, expand) } }
+        GiantTextState("VERSE", filledRows = 0..0).apply { color = { lerp(HeaderSurfaceText, StoryTextDark, expand) } }
     }
 
     // whether there's a recap waiting, so the pull hint can say so now and then
@@ -903,25 +903,12 @@ fun ProfileScreen(navController: NavController) {
                             Spacer(Modifier.height(26.dp))
                         }
 
-                        val (autoExportOn) = rememberPreference(com.mochyy.mochymusic.constants.AutoExportDownloadsKey, com.mochyy.mochymusic.constants.AutoExportDownloadsDefault)
-                        val (rotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
-                        val (offlineOn) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
-                        val (smartQueueOn) = rememberPreference(com.mochyy.mochymusic.constants.VerseSmartQueueKey, true)
-                        val offlineCount by remember(database) { database.localSongsByRowIdAsc().map { it.size } }.collectAsState(initial = 0)
-
                         val hubContext = LocalContext.current
-                        val hubScope = rememberCoroutineScope()
                         val moduleRegistry = remember(hubContext) {
                             dagger.hilt.android.EntryPointAccessors.fromApplication(
                                 hubContext.applicationContext,
                                 com.mochyy.mochymusic.di.ModulesEntryPoint::class.java,
                             ).moduleRegistry()
-                        }
-                        val downloadExporter = remember(hubContext) {
-                            dagger.hilt.android.EntryPointAccessors.fromApplication(
-                                hubContext.applicationContext,
-                                com.mochyy.mochymusic.playback.DownloadExporterEntryPoint::class.java,
-                            ).downloadExporter()
                         }
                         val moduleEntries by moduleRegistry.entries.collectAsState()
                         val pausedProviders by com.mochyy.mochymusic.modules.VerseProviderHealth.paused.collectAsState()
@@ -931,52 +918,8 @@ fun ProfileScreen(navController: NavController) {
                             }
                         }
 
-                        val backupLauncher = rememberLauncherForActivityResult(
-                            ActivityResultContracts.CreateDocument("application/json"),
-                        ) { uri ->
-                            if (uri == null) return@rememberLauncherForActivityResult
-                            hubScope.launch {
-                                runCatching {
-                                    com.mochyy.mochymusic.utils.VerseSettingsBackup.exportToUri(hubContext, uri)
-                                }.onSuccess { res ->
-                                    com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                        hubContext.getString(R.string.verse_hub_backup_ok, res.count),
-                                    )
-                                }.onFailure {
-                                    com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                        hubContext.getString(R.string.verse_hub_backup_fail),
-                                    )
-                                }
-                            }
-                        }
-                        val restoreLauncher = rememberLauncherForActivityResult(
-                            ActivityResultContracts.OpenDocument(),
-                        ) { uri ->
-                            if (uri == null) return@rememberLauncherForActivityResult
-                            hubScope.launch {
-                                runCatching {
-                                    com.mochyy.mochymusic.utils.VerseSettingsBackup.importFromUri(hubContext, uri)
-                                }.onSuccess { res ->
-                                    com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                        hubContext.getString(R.string.verse_hub_restore_ok, res.count),
-                                    )
-                                }.onFailure {
-                                    com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                        hubContext.getString(R.string.verse_hub_restore_fail),
-                                    )
-                                }
-                            }
-                        }
-
-                        val activeToggleCount = (if (autoExportOn) 1 else 0) + (if (rotateOn) 1 else 0) + (if (offlineOn) 1 else 0) + (if (smartQueueOn) 1 else 0)
-                        val toggleModeLabel = when {
-                            offlineOn -> stringResource(R.string.verse_hub_offline_mode)
-                            smartQueueOn -> stringResource(R.string.verse_hub_smart_queue)
-                            else -> stringResource(if (rotateOn) R.string.verse_hub_rotate_on else R.string.verse_hub_fixed_order)
-                        }
                         val pausedCount = audioModules.count { it.id in pausedProviders }
                         val activeProviderCount = (audioModules.size - pausedCount).coerceAtLeast(0)
-                        val offlineModeSub = if (autoExportOn) "Music/Verse" else stringResource(R.string.verse_hub_cache_only)
 
                         SectionHeading(stringResource(R.string.profile_section_what_to_do))
                         Column(
@@ -1007,20 +950,6 @@ fun ProfileScreen(navController: NavController) {
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 ActionTile(
-                                    iconRes = R.drawable.tune,
-                                    label = stringResource(R.string.verse_hub_tile_quick_toggles),
-                                    subtitle = stringResource(R.string.verse_hub_tile_quick_toggles_sub, activeToggleCount, toggleModeLabel),
-                                    statusDotColor = if (offlineOn) Color(0xFFF59E0B) else Color(0xFF38BDF8),
-                                    onClick = {
-                                        zoomOutState.show(
-                                            buttonBar = { SheetPrimaryButton(text = stringResource(R.string.done), onClick = zoomOutState::dismiss) },
-                                        ) {
-                                            VerseQuickTogglesSheetContent()
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                ActionTile(
                                     iconRes = R.drawable.graphic_eq,
                                     label = stringResource(R.string.verse_hub_tile_provider_health),
                                     subtitle = stringResource(R.string.verse_hub_tile_provider_health_sub, activeProviderCount, pausedCount),
@@ -1034,64 +963,12 @@ fun ProfileScreen(navController: NavController) {
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
                                 ActionTile(
-                                    iconRes = R.drawable.backup,
-                                    label = stringResource(R.string.verse_hub_tile_tools),
-                                    subtitle = stringResource(R.string.verse_hub_tile_tools_sub),
-                                    onClick = {
-                                        zoomOutState.show(
-                                            buttonBar = { SheetPrimaryButton(text = stringResource(R.string.done), onClick = zoomOutState::dismiss) },
-                                        ) {
-                                            VerseToolsSheetContent(
-                                                onScanLocal = {
-                                                    zoomOutState.dismiss()
-                                                    hubScope.launch {
-                                                        val res = downloadExporter.syncLocalFiles()
-                                                        val msg = if (res.repaired == 0) {
-                                                            hubContext.getString(R.string.verse_hub_scan_done_clean, res.checked)
-                                                        } else {
-                                                            hubContext.getString(R.string.verse_hub_scan_done_repaired, res.checked, res.repaired)
-                                                        }
-                                                        com.mochyy.mochymusic.ui.component.TopToaster.show(msg)
-                                                    }
-                                                },
-                                                onBackup = {
-                                                    zoomOutState.dismiss()
-                                                    backupLauncher.launch("verse-settings-backup.json")
-                                                },
-                                                onRestore = {
-                                                    zoomOutState.dismiss()
-                                                    restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                                },
-                                                onResetSmartQueue = {
-                                                    zoomOutState.dismiss()
-                                                    com.mochyy.mochymusic.playback.queues.VerseSmartQueue.resetSession()
-                                                    com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                                        hubContext.getString(R.string.verse_hub_smart_queue_reset_done),
-                                                        iconRes = R.drawable.refresh,
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    },
+                                    iconRes = R.drawable.library_add,
+                                    label = stringResource(R.string.verse_hub_tile_modules),
+                                    subtitle = stringResource(R.string.verse_hub_tile_modules_sub),
+                                    onClick = { navController.navigate("modules") },
                                     modifier = Modifier.weight(1f),
-                                )
-                                ActionTile(
-                                    iconRes = R.drawable.download,
-                                    label = stringResource(R.string.verse_hub_tile_offline),
-                                    subtitle = stringResource(R.string.verse_hub_tile_offline_sub, offlineCount, offlineModeSub),
-                                    onClick = { navController.navigate("auto_playlist/downloaded") },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .containerTransformSource(
-                                            key = "playlist-downloaded",
-                                            cornerRadius = CardCornerDp,
-                                        ),
                                 )
                             }
                         }

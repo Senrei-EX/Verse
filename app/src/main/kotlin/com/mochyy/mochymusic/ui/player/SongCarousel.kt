@@ -389,7 +389,14 @@ class SongCarousel internal constructor(private val scope: CoroutineScope) {
     }
 
     // the finger lifted: past half a song or flicked, the row moves on one song with the flick's speed (the skip follows once it's still), otherwise it eases back
-    fun release(travelledPx: Float, velocityPx: Float, spacingPx: Float, flingPx: Float, player: Player?) {
+    fun release(
+        travelledPx: Float,
+        velocityPx: Float,
+        spacingPx: Float,
+        flingPx: Float,
+        player: Player?,
+        commitThreshold: Float = SwipeCommit,
+    ) {
         if (!dragging) return
         dragging = false
         val spacing = spacingPx.coerceAtLeast(1f)
@@ -398,9 +405,11 @@ class SongCarousel internal constructor(private val scope: CoroutineScope) {
         val moved = position - base
         val speed = -velocityPx / spacing
         val fling = flingPx / spacing
-        val forward = (moved > SwipeCommit || speed > fling) && speed > -fling && player?.hasNextMediaItem() == true
-        val back = !forward && (moved < -SwipeCommit || speed < -fling) && speed < fling &&
-            player?.hasPreviousMediaItem() == true
+        val repeatAll = player?.repeatMode == Player.REPEAT_MODE_ALL && (player.mediaItemCount > 1)
+        val forward = (moved > commitThreshold || speed > fling) && speed > -fling &&
+            (player?.hasNextMediaItem() == true || repeatAll)
+        val back = !forward && (moved < -commitThreshold || speed < -fling) && speed < fling &&
+            (player?.hasPreviousMediaItem() == true || repeatAll || (player?.currentPosition ?: 0L) > 3_000L)
         val target = base + when {
             forward -> 1
             back -> -1

@@ -171,7 +171,7 @@ private enum class PlayerSwipe {
 }
 
 /** A flick on the mini player faster than this skips however short it was. */
-private val MiniSwipeFling = 500.dp
+private val MiniSwipeFling = 360.dp
 
 // the strip along the top of the open player where a swipe down closes it, plus the whole cover when it's edge to edge
 private val PlayerCloseStrip = 64.dp
@@ -917,8 +917,10 @@ private fun PlayerSheet(
                     private var hasNext = false
 
                     override fun onStart() {
-                        hasPrevious = playerConnection.player.hasPreviousMediaItem()
-                        hasNext = playerConnection.player.hasNextMediaItem()
+                        val p = playerConnection.player
+                        val repeatAll = p.repeatMode == Player.REPEAT_MODE_ALL && p.mediaItemCount > 1
+                        hasPrevious = p.hasPreviousMediaItem() || repeatAll || p.currentPosition > 3_000L
+                        hasNext = p.hasNextMediaItem() || repeatAll
                         row.startDrag()
                     }
 
@@ -927,7 +929,7 @@ private fun PlayerSheet(
 
                     override fun onEnd(travelledPx: Float, velocityPx: Float, widthPx: Float, cancelled: Boolean) {
                         if (cancelled) row.cancelDrag()
-                        else row.release(travelledPx, velocityPx, widthPx, flingPx, playerConnection.player)
+                        else row.release(travelledPx, velocityPx, widthPx, flingPx, playerConnection.player, commitThreshold = 0.22f)
                     }
                 }
             }

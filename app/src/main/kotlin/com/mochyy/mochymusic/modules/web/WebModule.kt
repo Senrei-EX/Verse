@@ -286,7 +286,7 @@ internal class WebModule(
             return ResolveResult.NotFound(reason)
         }
         val found = stream.matched
-        matches[key] = CatalogTrack(found.id, found.title, found.artist, found.album, found.durationMs, explicit = found.explicit)
+        matches[key] = CatalogTrack(found.id, found.title, found.artist, found.album, found.durationMs)
         report(DiagnosticStep(findStep, true, "${found.title} · ${found.artist}"))
         report(DiagnosticStep(resources.getString(R.string.s3_web_step_stream), true, stream.qualityLabel))
         return ResolveResult.Found(stream)

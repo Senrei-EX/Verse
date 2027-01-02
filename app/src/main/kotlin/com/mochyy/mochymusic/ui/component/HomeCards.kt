@@ -258,7 +258,11 @@ fun HomeCoverCard(
             modifier = Modifier.fillMaxWidth(),
         )
         if (!subtitle.isNullOrEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (circular) Arrangement.Center else Arrangement.Start,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 badges()
                 Text(
                     text = subtitle,
@@ -437,10 +441,12 @@ fun HomeTrackRow(
             Text(
                 text = rank.toString(),
                 style = HomeRankStyle,
-                color = Color.White,
+                color = if (rank <= 3) Color.White else Color.White.copy(alpha = 0.48f),
+                textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.width(37.dp),
+                modifier = Modifier.width(30.dp),
             )
+            Spacer(Modifier.width(7.dp))
         }
         Box(
             modifier = coverModifier

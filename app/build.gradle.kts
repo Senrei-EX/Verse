@@ -34,8 +34,8 @@ extensions.configure<ApplicationExtension> {
         minSdk = 24
         targetSdk = 37
         versionCode = 21
-        versionName = "1.2.3"
-        buildConfigField("String", "VERSION_CODENAME", "\"Abstergo\"")
+        versionName = "2.0.0"
+        buildConfigField("String", "VERSION_CODENAME", "\"Animus\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

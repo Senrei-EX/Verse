@@ -585,7 +585,7 @@ fun BottomSheet(
                                         totalHorizontalDrag += dragAmount.x
                                         sideSwipe?.onDrag(totalHorizontalDrag, size.width.toFloat())
                                         change.consume()
-                                    } else if (kotlin.math.abs(dragAmount.x) > kotlin.math.abs(dragAmount.y) && state.isCollapsed) {
+                                    } else if ((state.isCollapsed || state.progress < 0.15f) && abs(dragSum.x) > abs(dragSum.y) * 1.15f && abs(dragSum.x) > commitPx * 0.5f) {
                                         totalHorizontalDrag += dragAmount.x
                                         val handler = currentSideSwipe
                                         if (handler != null) {

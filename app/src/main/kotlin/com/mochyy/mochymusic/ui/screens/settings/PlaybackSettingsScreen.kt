@@ -134,6 +134,22 @@ private fun upNextItems(navController: NavController): List<SettingsItem> {
                 ),
             )
         }
+        val context = LocalContext.current
+        add(
+            linkItem(
+                key = "Reset Smart Queue",
+                title = stringResource(R.string.verse_hub_smart_queue_reset),
+                value = "",
+                icon = painterResource(R.drawable.refresh),
+                onClick = {
+                    com.mochyy.mochymusic.playback.queues.VerseSmartQueue.resetSession()
+                    com.mochyy.mochymusic.ui.component.TopToaster.show(
+                        context.getString(R.string.verse_hub_smart_queue_reset_done),
+                        iconRes = R.drawable.refresh,
+                    )
+                },
+            ),
+        )
     }
 }
 

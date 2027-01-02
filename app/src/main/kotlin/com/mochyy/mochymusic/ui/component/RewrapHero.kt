@@ -223,7 +223,7 @@ private fun RewrapHeroArt(card: RewrapHeroCard, seconds: () -> Float) {
         val blank = remember { ColorPainter(StairBlank) }
         StairSteps.forEachIndexed { k, step ->
             AsyncImage(
-                model = card.covers.getOrNull(k % card.covers.size.coerceAtLeast(1))?.resize(480, 480),
+                model = card.covers.getOrNull(k % card.covers.size.coerceAtLeast(1))?.resize(720, 720),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = blank,

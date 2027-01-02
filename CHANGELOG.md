@@ -1,8 +1,10 @@
 # Changelog
 
-All notable changes to **Verse** (`com.senrei.verse`) are documented here. All `1.x` releases carry codename **Abstergo**.
+All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
-## [v1.2.3] — Abstergo
+## [v2.0.0] — Animus
+
+> Introduces codename **Animus** for the `2.x` release series, unifying Verse's Home, Profile, Hub, Settings, and Module Manager experience alongside playback and download fixes.
 
 ### Verse Signature Player
 - **Precise scrubber seeking**: fixed stale gesture closure inside `BitChordThinSlider` that froze seek duration math after the first song, and added a brief pending-seek hold with release haptic feedback.
@@ -18,6 +20,19 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. All `
 
 ### Downloads
 - **Honest, live progress everywhere**: synced Home's top-bar download ring directly with `downloadUtil.downloads` so active downloads never show a false checkmark, added live percentage and queued labels to the player's download card, and upgraded Android's download notification bar to display percentage alongside the progress bar.
+
+### Home Banner, Polish & GIF Avatars
+- **Smarter Hero Banner & HD covers**: prioritizes sharp square artwork over 16:9 `i.ytimg.com` thumbnails (with safe fallback upgrades), raises Hero/Speed Dial/Wrap/Gacha decode resolution, avoids adjacent slides from the same lead artist, adds **Monthly Recap**, **Liked Songs Mix**, **Offline Ready**, and **Artist Spotlight** cards, and displays a minimal slide indicator pill.
+- **Full Hero Banner controls in Edit Home**: added **Home Style**, **Auto-Slide Speed** (*Off / 4s / 6s / 10s*), **Edge Blur** (*Crisp / Balanced / Soft*), **Slide Indicator**, and per-card toggles.
+- **Fixed animated GIF avatars freezing on Home**: disabled Coil RAM caching for mutable local animated drawables, skipped crossfade wrapping, synced `HomeShell()`, and tied animation state to `RESUMED`.
+- **Home layout polish**: eliminated stacked 34dp spacers for empty sections, balanced symmetrical Top Bar padding with a subtle avatar ring, centered & tiered **Most Played** ranks (#1–3 bright, #4+ muted), centered circular Artist subtitles, and made **Your Playlists** clickable without displaying `"Guest"`.
+- **Smoother Mini Player swipe**: improved horizontal drag detection using accumulated delta and lighter thresholds so swiping left/right reliably skips Next/Previous across the queue.
+
+### Profile Popup, Open Hub, Settings & Module Manager
+- **Redesigned Profile Quick Popup**: replaced Mochy dot-grid with a Verse Ambient Glass header (1-tap edit badge, status line, `Open Hub →`), balanced 2×2 quick actions (*Edit Home/Profile · Stats · Downloads · Settings*), and a 1-tap Offline Mode toggle.
+- **Simplified Open Hub (4 cards)**: keeps **Open Settings · Listening Stats · Provider Health · Module Manager** and replaces the `"MOCHY"` watermark with `"VERSE"`.
+- **Verse Grouped Settings**: replaced the Mochy Grid/List front page with **Quick Controls** (*Offline · Smart Queue · Auto-Export · Rotate*) and clean grouped cards (`SOUND & PLAYBACK`, `PLAYER & LOOK`, `STORAGE & SYSTEM`, `EXTENSIONS`), removed *Larp mode* from App Behaviour, moved *Scan Music/Verse* & *Settings JSON Backup/Restore* into **Storage**, and moved *Reset Smart Queue* into **Playback**.
+- **Cleaner Module Manager & App Nodes**: removed unused *Minigames* and upstream *Special* shelves (disabling upstream specials polling), auto-hides empty *Looks* / *Integrations* / *Audio FX* shelves, scrubs remaining `"Mochy"` display text (`Preload animations`, `Verse-preserve`, App Nodes display labels).
 
 ## [v1.2.2] — Abstergo
 

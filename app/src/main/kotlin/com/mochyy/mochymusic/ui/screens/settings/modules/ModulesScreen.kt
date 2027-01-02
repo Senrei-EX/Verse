@@ -78,26 +78,22 @@ const val ModuleDocsUrl = "https://realidkroo.github.io/Mochy-Music/wiki/#module
 
 private val HubTileColor = Color(0xFF1A1A1D)
 
-/** the shelves the hub shows, in the mockup's order */
-private val HubShelves = listOf(
-    ModuleCategory.Looks, ModuleCategory.Sources, ModuleCategory.Packs,
-    ModuleCategory.Integrations, ModuleCategory.AudioFx, ModuleCategory.Minigames,
-    ModuleCategory.Special,
-)
+/** core shelves always shown; optional shelves appear automatically once a matching module is installed */
+private val CoreHubShelves = listOf(ModuleCategory.Sources, ModuleCategory.Packs)
+private val OptionalHubShelves = listOf(ModuleCategory.Looks, ModuleCategory.Integrations, ModuleCategory.AudioFx)
 
 @Composable
 fun ModulesScreen(navController: NavController, viewModel: ModulesViewModel = hiltViewModel()) {
     val entries by viewModel.entries.collectAsState()
     val packs by viewModel.installedPacks.collectAsState()
-    val offered by viewModel.specials.offered.collectAsState()
     val overlay = LocalZoomOutOverlayState.current
-    val context = LocalContext.current
     // lyrics, song info and tools have no tile of their own yet, so they count with sources
-    val counts = remember(entries, packs, offered) {
+    val counts = remember(entries, packs) {
         val byCategory = entries.groupingBy { ModuleCategories.of(it).onHub() }.eachCount()
-        // one that's on offer counts before it's downloaded, or nobody would look inside
-        val special = (byCategory[ModuleCategory.Special] ?: 0) + missingSpecials(offered, entries).count { pack -> entries.none { it.id == pack.moduleId } }
-        byCategory + (ModuleCategory.Packs to packs.size) + (ModuleCategory.Special to special)
+        byCategory + (ModuleCategory.Packs to packs.size)
+    }
+    val visibleShelves = remember(counts) {
+        CoreHubShelves + OptionalHubShelves.filter { (counts[it] ?: 0) > 0 }
     }
     val top = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.stableSystemBars.asPaddingValues().calculateBottomPadding()
@@ -137,7 +133,7 @@ fun ModulesScreen(navController: NavController, viewModel: ModulesViewModel = hi
                     onClick = { navController.navigate(ModuleBrowserRoute) },
                 )
             }
-            HubShelves.chunked(columns).forEach { row ->
+            visibleShelves.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { category ->
                         ShelfTile(
@@ -178,11 +174,6 @@ fun ModulesScreen(navController: NavController, viewModel: ModulesViewModel = hi
                     Text(stringResource(R.string.module_manager_add), fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
                 }
             }
-            Text(
-                stringResource(R.string.module_manager_make_one),
-                fontFamily = InterFontFamily, fontSize = 12.sp, color = Color(0xFF8A8A8E),
-                modifier = Modifier.align(Alignment.CenterHorizontally).clip(CircleShape).clickable { context.openDevUrl(ModuleDocsUrl) }.padding(10.dp),
-            )
         }
     }
 }

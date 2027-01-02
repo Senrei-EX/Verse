@@ -17,6 +17,8 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,8 +66,17 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.constants.HeroBlurStyle
+import com.mochyy.mochymusic.constants.HeroBlurStyleKey
+import com.mochyy.mochymusic.constants.HeroDisabledCardsKey
+import com.mochyy.mochymusic.constants.HeroShowIndicatorKey
+import com.mochyy.mochymusic.constants.HeroSlideSpeed
+import com.mochyy.mochymusic.constants.HeroSlideSpeedKey
 import com.mochyy.mochymusic.constants.HomeHiddenSectionsKey
 import com.mochyy.mochymusic.constants.HomeSectionOrderKey
+import com.mochyy.mochymusic.constants.HomeStyle
+import com.mochyy.mochymusic.constants.HomeStyleKey
+import com.mochyy.mochymusic.ui.component.AppSwitch
 import com.mochyy.mochymusic.ui.component.PopupSheetHandle
 import com.mochyy.mochymusic.ui.component.PopupSheetState
 import com.mochyy.mochymusic.ui.component.sheetHandleRoom
@@ -76,6 +87,7 @@ import com.mochyy.mochymusic.ui.player.menu.MenuSurface
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
+import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -105,6 +117,19 @@ internal fun EditHomeSheetContent(
     val haptic = LocalHapticFeedback.current
     val (orderRaw, setOrderRaw) = rememberPreference(HomeSectionOrderKey, "")
     val (hiddenRaw, setHiddenRaw) = rememberPreference(HomeHiddenSectionsKey, "")
+    val (homeStyle, setHomeStyle) = rememberEnumPreference(HomeStyleKey, defaultValue = HomeStyle.MOCHYY)
+    val (heroBlur, setHeroBlur) = rememberEnumPreference(HeroBlurStyleKey, defaultValue = HeroBlurStyle.BALANCED)
+    val (heroSpeed, setHeroSpeed) = rememberEnumPreference(HeroSlideSpeedKey, defaultValue = HeroSlideSpeed.NORMAL)
+    val (heroIndicator, setHeroIndicator) = rememberPreference(HeroShowIndicatorKey, defaultValue = true)
+    val (heroDisabledRaw, setHeroDisabledRaw) = rememberPreference(HeroDisabledCardsKey, "")
+    val heroDisabled = remember(heroDisabledRaw) {
+        heroDisabledRaw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+    fun toggleHeroCard(key: String) {
+        val next = if (key in heroDisabled) heroDisabled - key else heroDisabled + key
+        setHeroDisabledRaw(next.joinToString(","))
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
 
     // Local synchronous backing lists so dragging mutates instantly without waiting on async DataStore round-trips (which caused jumps & flicker)
     val localVisible = remember {
@@ -210,10 +235,16 @@ internal fun EditHomeSheetContent(
         customizedLocally = false
         setOrderRaw("")
         setHiddenRaw("")
+        setHeroBlur(HeroBlurStyle.BALANCED)
+        setHeroSpeed(HeroSlideSpeed.NORMAL)
+        setHeroIndicator(true)
+        setHeroDisabledRaw("")
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
-    val isCustomized = customizedLocally || orderRaw.isNotBlank() || hiddenRaw.isNotBlank()
+    val isCustomized = customizedLocally || orderRaw.isNotBlank() || hiddenRaw.isNotBlank() ||
+        heroBlur != HeroBlurStyle.BALANCED || heroSpeed != HeroSlideSpeed.NORMAL ||
+        !heroIndicator || heroDisabled.isNotEmpty()
     val anyDragging = reorderState.isAnyItemDragging
 
     Column(
@@ -283,8 +314,58 @@ internal fun EditHomeSheetContent(
             contentPadding = PaddingValues(bottom = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 520.dp),
+                .heightIn(max = 560.dp),
         ) {
+            item(key = "home_style_header", contentType = "header") {
+                EditHomeSectionLabel(stringResource(R.string.verse_edit_home_style))
+            }
+            item(key = "home_style_picker", contentType = "picker") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HomeStyle.entries.forEach { style ->
+                        EditHomeChip(
+                            label = stringResource(style.labelRes),
+                            selected = homeStyle == style,
+                            onClick = {
+                                setHomeStyle(style)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            if (homeStyle == HomeStyle.MOCHYY) {
+                item(key = "hero_banner_header", contentType = "header") {
+                    EditHomeSectionLabel(stringResource(R.string.verse_edit_home_banner), topPadding = 12.dp)
+                }
+                item(key = "hero_banner_card", contentType = "hero_card") {
+                    HeroBannerSettingsCard(
+                        blurStyle = heroBlur,
+                        onBlurChange = {
+                            setHeroBlur(it)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        slideSpeed = heroSpeed,
+                        onSpeedChange = {
+                            setHeroSpeed(it)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        showIndicator = heroIndicator,
+                        onIndicatorChange = setHeroIndicator,
+                        disabledCards = heroDisabled,
+                        onToggleCard = ::toggleHeroCard,
+                    )
+                }
+            }
+
+            item(key = "home_sections_header", contentType = "header") {
+                EditHomeSectionLabel(stringResource(R.string.verse_edit_home_sections), topPadding = 12.dp)
+            }
+
             items(localVisible, key = { it.key }, contentType = { "active_category" }) { slot ->
                 ReorderableItem(reorderState, key = slot.key) { isDragging ->
                     ActiveCategoryRow(
@@ -313,6 +394,159 @@ internal fun EditHomeSheetContent(
                     HiddenCategoryRow(
                         slot = slot,
                         onAdd = { restoreSlot(slot) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditHomeSectionLabel(text: String, topPadding: androidx.compose.ui.unit.Dp = 0.dp) {
+    Text(
+        text = text,
+        color = Color.White.copy(alpha = 0.56f),
+        fontFamily = InterFontFamily,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = topPadding, bottom = 2.dp, start = 4.dp),
+    )
+}
+
+@Composable
+private fun EditHomeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.Black else Color.White.copy(alpha = 0.88f),
+            fontFamily = InterFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private val HeroCardOptionSpecs = listOf(
+    "continue" to R.string.verse_hero_card_continue,
+    "speed_dial" to R.string.verse_hero_card_speed_dial,
+    "gacha" to R.string.verse_hero_card_gacha,
+    "discover" to R.string.verse_hero_card_discover,
+    "playlists" to R.string.verse_hero_card_playlists,
+    "liked" to R.string.verse_hero_card_liked,
+    "offline" to R.string.verse_hero_card_offline,
+    "artist" to R.string.verse_hero_card_artist,
+    "recap" to R.string.verse_hero_card_recap,
+    "rewrap" to R.string.verse_hero_card_rewrap,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeroBannerSettingsCard(
+    blurStyle: HeroBlurStyle,
+    onBlurChange: (HeroBlurStyle) -> Unit,
+    slideSpeed: HeroSlideSpeed,
+    onSpeedChange: (HeroSlideSpeed) -> Unit,
+    showIndicator: Boolean,
+    onIndicatorChange: (Boolean) -> Unit,
+    disabledCards: Set<String>,
+    onToggleCard: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MenuRowSurface)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.verse_edit_home_slide_speed),
+                color = Color.White.copy(alpha = 0.65f),
+                fontFamily = InterFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                HeroSlideSpeed.entries.forEach { sp ->
+                    EditHomeChip(
+                        label = stringResource(sp.labelRes),
+                        selected = slideSpeed == sp,
+                        onClick = { onSpeedChange(sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.verse_edit_home_cover_blur),
+                color = Color.White.copy(alpha = 0.65f),
+                fontFamily = InterFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                HeroBlurStyle.entries.forEach { bs ->
+                    EditHomeChip(
+                        label = stringResource(bs.labelRes),
+                        selected = blurStyle == bs,
+                        onClick = { onBlurChange(bs) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onIndicatorChange(!showIndicator) }
+                .padding(vertical = 2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.verse_edit_home_indicator),
+                color = Color.White.copy(alpha = 0.90f),
+                fontFamily = InterFontFamily,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            AppSwitch(checked = showIndicator, onCheckedChange = onIndicatorChange)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.verse_edit_home_banner_cards),
+                color = Color.White.copy(alpha = 0.65f),
+                fontFamily = InterFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                HeroCardOptionSpecs.forEach { (key, labelRes) ->
+                    val enabled = key !in disabledCards
+                    EditHomeChip(
+                        label = stringResource(labelRes),
+                        selected = enabled,
+                        onClick = { onToggleCard(key) },
                     )
                 }
             }

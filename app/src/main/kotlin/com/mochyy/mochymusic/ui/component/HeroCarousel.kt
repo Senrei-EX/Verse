@@ -15,6 +15,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -33,6 +34,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -109,6 +111,12 @@ import com.mochyy.mochymusic.module.catalog.CanvasArtwork
 import com.mochyy.mochymusic.constants.CanvasThumbnailAnimationKey
 import com.mochyy.mochymusic.constants.CanvasWifiOnlyKey
 import com.mochyy.mochymusic.constants.DisableBlurKey
+import com.mochyy.mochymusic.constants.HeroBlurStyle
+import com.mochyy.mochymusic.constants.HeroBlurStyleKey
+import com.mochyy.mochymusic.constants.HeroDisabledCardsKey
+import com.mochyy.mochymusic.constants.HeroShowIndicatorKey
+import com.mochyy.mochymusic.constants.HeroSlideSpeed
+import com.mochyy.mochymusic.constants.HeroSlideSpeedKey
 import com.mochyy.mochymusic.db.entities.LocalItem
 import com.mochyy.mochymusic.models.MediaMetadata
 import com.mochyy.mochymusic.models.SimilarRecommendation
@@ -362,6 +370,116 @@ data class ListeningPickItem(val item: MediaMetadata, @StringRes val reasonRes: 
     }
 }
 
+// returns true when the URL points to a sharp square artwork source rather than a 16:9 i.ytimg video thumbnail
+internal fun isSharpSquareCoverUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    return !url.contains("i.ytimg.com", ignoreCase = true)
+}
+
+private val YtViIdRegex = Regex("""/vi/([A-Za-z0-9_-]{6,})/""")
+
+// upgrades ?sqp=-signed YouTube thumbnails to sddefault.jpg (caller falls back to raw url on error) and resizes standard CDNs
+internal fun heroUpgradeCoverUrl(url: String?, sizePx: Int = 1200): String? {
+    if (url.isNullOrBlank()) return null
+    if (url.contains("i.ytimg.com", ignoreCase = true) && (url.contains("?sqp=") || url.contains("&sqp="))) {
+        val vid = YtViIdRegex.find(url)?.groupValues?.getOrNull(1)
+        if (vid != null) return "https://i.ytimg.com/vi/$vid/sddefault.jpg"
+        return url
+    }
+    return url.resize(sizePx, sizePx)
+}
+
+/** Monthly recap card displayed in the Home Hero banner when a recap is ready. */
+class MonthlyRecapHeroItem(
+    val monthLabel: String,
+    override val thumbnailUrl: String?,
+    val open: () -> Unit,
+) : HeroCarouselItem {
+    override fun label(isPlaying: Boolean): HeroLabel = HeroLabel("", textRes = R.string.verse_hero_recap_eyebrow)
+    override val mainText: String = ""
+    override val subText: String = ""
+    override val mediaId: String? = null
+    override val songTitle: String? = null
+    override val artistName: String? = null
+    override val albumTitle: String? = null
+    override val opensPage: Boolean = true
+    override fun onPlay(playerConnection: PlayerConnection, navController: NavController) = open()
+}
+
+/** 1-tap shuffled mix of Liked Songs inside the Home Hero banner. */
+class LikedMixHeroItem(
+    val count: Int,
+    override val thumbnailUrl: String?,
+    val playMix: () -> Unit,
+) : HeroCarouselItem {
+    override fun label(isPlaying: Boolean): HeroLabel = HeroLabel("", textRes = R.string.verse_hero_liked_eyebrow)
+    override val mainText: String = ""
+    override val mainTextRes: Int = R.string.verse_hero_liked_title
+    override val subText: String = "$count songs"
+    override val mediaId: String? = null
+    override val songTitle: String? = null
+    override val artistName: String? = null
+    override val albumTitle: String? = null
+    override fun onPlay(playerConnection: PlayerConnection, navController: NavController) = playMix()
+}
+
+/** 1-tap shuffled mix of downloaded/offline songs inside the Home Hero banner. */
+class OfflineReadyHeroItem(
+    val count: Int,
+    override val thumbnailUrl: String?,
+    val playOffline: () -> Unit,
+) : HeroCarouselItem {
+    override fun label(isPlaying: Boolean): HeroLabel = HeroLabel("", textRes = R.string.verse_hero_offline_eyebrow)
+    override val mainText: String = ""
+    override val mainTextRes: Int = R.string.verse_hero_offline_title
+    override val subText: String = "$count songs"
+    override val mediaId: String? = null
+    override val songTitle: String? = null
+    override val artistName: String? = null
+    override val albumTitle: String? = null
+    override fun onPlay(playerConnection: PlayerConnection, navController: NavController) = playOffline()
+}
+
+/** Spotlight card for the user's top artist with a sharp photo. */
+data class ArtistSpotlightHeroItem(
+    val artistId: String,
+    val artistName: String,
+    override val thumbnailUrl: String?,
+) : HeroCarouselItem {
+    override fun label(isPlaying: Boolean): HeroLabel = HeroLabel("", textRes = R.string.verse_hero_artist_eyebrow)
+    override val mainText: String = artistName
+    override val subText: String = ""
+    override val mediaId: String? = null
+    override val songTitle: String? = null
+    override val artistName: String? = artistName
+    override val albumTitle: String? = null
+    override val opensPage: Boolean = true
+    override fun onPlay(playerConnection: PlayerConnection, navController: NavController) {
+        navController.navigate("artist/$artistId")
+    }
+}
+
+private fun HeroCarouselItem.leadArtistKey(): String? {
+    if (isSpecialCard || this is MonthlyRecapHeroItem || this is LikedMixHeroItem || this is OfflineReadyHeroItem || this is ArtistSpotlightHeroItem) return null
+    val raw = artistName?.takeIf { it.isNotBlank() } ?: subText.takeIf { it.isNotBlank() } ?: return null
+    return raw.substringBefore(',').substringBefore('&').trim().lowercase().takeIf { it.isNotEmpty() }
+}
+
+private fun avoidAdjacentSameArtist(cards: List<HeroCarouselItem>): List<HeroCarouselItem> {
+    if (cards.size < 3) return cards
+    val out = ArrayList<HeroCarouselItem>(cards.size)
+    val pool = ArrayList(cards)
+    out.add(pool.removeAt(0))
+    while (pool.isNotEmpty()) {
+        val prevArtist = out.last().leadArtistKey()
+        val pickIdx = if (prevArtist != null) {
+            pool.indexOfFirst { it.leadArtistKey() != prevArtist }.takeIf { it >= 0 } ?: 0
+        } else 0
+        out.add(pool.removeAt(pickIdx))
+    }
+    return out
+}
+
 // the hero's cards in order, shared by the phone's carousel and the tv's home so both put forward the same picks
 internal fun heroCarouselItems(
     lastPlayedSong: MediaMetadata?,
@@ -373,47 +491,64 @@ internal fun heroCarouselItems(
     showGacha: Boolean,
     speedDial: SpeedDialHeroItem? = null,
     rewrap: RewrapHeroItem? = null,
-): List<HeroCarouselItem> = buildList {
-    // while the year's story is out it leads the hero
-    rewrap?.let(::add)
-    lastPlayedSong?.let { add(KeepListeningItem(it, isLastPlayed = true)) }
+    monthlyRecap: MonthlyRecapHeroItem? = null,
+    likedMix: LikedMixHeroItem? = null,
+    offlineReady: OfflineReadyHeroItem? = null,
+    artistSpotlight: ArtistSpotlightHeroItem? = null,
+    disabledCards: Set<String> = emptySet(),
+    offlineMode: Boolean = false,
+): List<HeroCarouselItem> {
+    val raw = buildList {
+        // while the year's story is out it leads the hero
+        if ("rewrap" !in disabledCards) rewrap?.let(::add)
+        // when offline mode is on, surface offline mix right at the front
+        if (offlineMode && "offline" !in disabledCards) offlineReady?.let(::add)
+        if ("continue" !in disabledCards) lastPlayedSong?.let { add(KeepListeningItem(it, isLastPlayed = true)) }
+        if ("recap" !in disabledCards && rewrap == null) monthlyRecap?.let(::add)
 
-    // speed dial and the gacha follow the first card; buried behind the picks, most people never got that far
-    speedDial?.let(::add)
-    if (showGacha) add(GachaItem)
+        // speed dial and the gacha follow the first card; buried behind the picks, most people never got that far
+        if ("speed_dial" !in disabledCards) speedDial?.let(::add)
+        if ("gacha" !in disabledCards && showGacha) add(GachaItem)
 
-    val discover = dailyDiscover?.take(4).orEmpty()
-    val reasons = discoverReasons(discover)
-    val discoverCards = discover.mapIndexed { index, item -> DiscoverItem(item, reasons[index]) }
-    // a pick already on the hero (the song playing, a daily discover) isn't put forward twice
-    val shown = HashSet<String>()
-    lastPlayedSong?.id?.let(shown::add)
-    interleave(discoverCards, extras).forEach { card ->
-        val id = card.mediaId
-        if (id == null || shown.add(id)) add(card)
+        val discover = if ("discover" in disabledCards) emptyList() else dailyDiscover?.take(4).orEmpty()
+        val reasons = discoverReasons(discover)
+        val discoverCards = discover.mapIndexed { index, item -> DiscoverItem(item, reasons[index]) }
+        val filteredExtras = if ("discover" in disabledCards) emptyList() else extras
+        // a pick already on the hero (the song playing, a daily discover) isn't put forward twice
+        val shown = HashSet<String>()
+        lastPlayedSong?.id?.let(shown::add)
+        interleave(discoverCards, filteredExtras).forEach { card ->
+            val id = card.mediaId
+            if (id == null || shown.add(id)) add(card)
+        }
+
+        if ("liked" !in disabledCards) likedMix?.let(::add)
+        if (!offlineMode && "offline" !in disabledCards) offlineReady?.let(::add)
+        if ("artist" !in disabledCards) artistSpotlight?.let(::add)
+
+        // the user's own playlists between the recommendations, a couple at a time
+        if ("playlists" !in disabledCards) addAll(playlistPicks.take(2))
+
+        val regular = count { !it.isSpecialCard }
+        if (regular < 5 && "continue" !in disabledCards) {
+            keepListening?.filterIsInstance<com.mochyy.mochymusic.db.entities.Song>()
+                ?.filter { song -> none { it.mediaId == song.id } }
+                ?.take(5 - regular)
+                ?.forEach { song ->
+                    add(KeepListeningItem(song.toMediaMetadata(), isLastPlayed = false))
+                }
+        }
+
+        // nothing played yet: start from the imported playlists or the picked artists' songs
+        if (none { !it.isSpecialCard }) addAll(starterItems.take(5))
     }
-
-    // the user's own playlists between the recommendations, a couple at a time
-    addAll(playlistPicks.take(2))
-
-    val regular = count { !it.isSpecialCard }
-    if (regular < 5) {
-        keepListening?.filterIsInstance<com.mochyy.mochymusic.db.entities.Song>()
-            ?.filter { song -> none { it.mediaId == song.id } }
-            ?.take(5 - regular)
-            ?.forEach { song ->
-                add(KeepListeningItem(song.toMediaMetadata(), isLastPlayed = false))
-            }
-    }
-
-    // nothing played yet: start from the imported playlists or the picked artists' songs
-    if (none { !it.isSpecialCard }) addAll(starterItems.take(5))
+    return avoidAdjacentSameArtist(raw)
 }
 
 // the gacha and speed dial cards aren't picks, so they don't count toward the hero's five
-private val HeroCarouselItem.isSpecialCard: Boolean get() = this is GachaItem || this is SpeedDialHeroItem || this is RewrapHeroItem
+private val HeroCarouselItem.isSpecialCard: Boolean get() = this is GachaItem || this is SpeedDialHeroItem || this is RewrapHeroItem || this is MonthlyRecapHeroItem
 
-// the extra cards, one per related row plus a song on repeat and a forgotten favourite, with an artist row leading as the most personal
+// the extra cards, one per related row plus a song on repeat and a forgotten favourite, preferring sharp square covers
 internal fun extraHeroPicks(
     similar: List<SimilarRecommendation>?,
     onRepeat: List<com.mochyy.mochymusic.db.entities.Song>?,
@@ -423,7 +558,9 @@ internal fun extraHeroPicks(
         .sortedBy { if (it.title is com.mochyy.mochymusic.db.entities.Artist) 0 else 1 }
         .take(4)
         .forEach { row ->
-            val pick = row.items.firstOrNull { it is SongItem && !it.thumbnail.isNullOrEmpty() }
+            val pick = row.items.firstOrNull { it is SongItem && isSharpSquareCoverUrl(it.thumbnail) }
+                ?: row.items.firstOrNull { it is SongItem && !it.thumbnail.isNullOrEmpty() }
+                ?: row.items.firstOrNull { isSharpSquareCoverUrl(it.thumbnail) }
                 ?: row.items.firstOrNull { !it.thumbnail.isNullOrEmpty() }
                 ?: return@forEach
             val seed = row.title
@@ -435,10 +572,10 @@ internal fun extraHeroPicks(
             }
             add(RelatedPickItem(pick, reason))
         }
-    onRepeat?.firstOrNull { !it.thumbnailUrl.isNullOrEmpty() }?.let {
+    (onRepeat?.firstOrNull { isSharpSquareCoverUrl(it.thumbnailUrl) } ?: onRepeat?.firstOrNull { !it.thumbnailUrl.isNullOrEmpty() })?.let {
         add(ListeningPickItem(it.toMediaMetadata(), R.string.pc_hero_on_repeat))
     }
-    forgotten?.firstOrNull { !it.thumbnailUrl.isNullOrEmpty() }?.let {
+    (forgotten?.firstOrNull { isSharpSquareCoverUrl(it.thumbnailUrl) } ?: forgotten?.firstOrNull { !it.thumbnailUrl.isNullOrEmpty() })?.let {
         add(ListeningPickItem(it.toMediaMetadata(), R.string.pc_hero_back_in_rotation))
     }
 }
@@ -590,7 +727,16 @@ fun HeroCarousel(
     rewrap: RewrapHeroCard? = null,
     onOpenRewrap: () -> Unit = {},
     onShareRewrap: (RewrapHeroCard) -> Unit = {},
+    monthlyRecap: MonthlyRecapHeroItem? = null,
+    likedMix: LikedMixHeroItem? = null,
+    offlineReady: OfflineReadyHeroItem? = null,
+    artistSpotlight: ArtistSpotlightHeroItem? = null,
 ) {
+    val (heroDisabledRaw) = rememberPreference(HeroDisabledCardsKey, "")
+    val disabledCards = remember(heroDisabledRaw) {
+        heroDisabledRaw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+    val (offlineMode) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
     val showGacha = gachaPool.size >= GachaMinPool
     val speedDial = remember(speedDialCovers) { speedDialCovers.takeIf { it.isNotEmpty() }?.let(::SpeedDialHeroItem) }
     val rewrapItem = remember(rewrap) { rewrap?.let(::RewrapHeroItem) }
@@ -600,8 +746,15 @@ fun HeroCarousel(
         onRepeat?.firstOrNull()?.id,
         forgottenFavorites?.firstOrNull()?.id,
     ) { extraHeroPicks(similarRecommendations, onRepeat, forgottenFavorites) }
-    val carouselItems = remember(keepListening, lastPlayedSong, dailyDiscover, showGacha, starterItems, playlistPicks, extras, speedDial, rewrapItem) {
-        heroCarouselItems(lastPlayedSong, dailyDiscover, extras, playlistPicks, keepListening, starterItems, showGacha, speedDial, rewrapItem)
+    val carouselItems = remember(
+        keepListening, lastPlayedSong, dailyDiscover, showGacha, starterItems, playlistPicks, extras,
+        speedDial, rewrapItem, monthlyRecap, likedMix, offlineReady, artistSpotlight, disabledCards, offlineMode,
+    ) {
+        heroCarouselItems(
+            lastPlayedSong, dailyDiscover, extras, playlistPicks, keepListening, starterItems,
+            showGacha, speedDial, rewrapItem, monthlyRecap, likedMix, offlineReady, artistSpotlight,
+            disabledCards, offlineMode,
+        )
     }
 
     val heroHeight = heroHeight()
@@ -760,23 +913,27 @@ private fun HeroPager(
 
     val dragging by pagerState.interactionSource.collectIsDraggedAsState()
     val heroLifecycle = LocalLifecycleOwner.current.lifecycle
+    val (slideSpeed) = rememberEnumPreference(HeroSlideSpeedKey, defaultValue = HeroSlideSpeed.NORMAL)
+    val (showIndicator) = rememberPreference(HeroShowIndicatorKey, defaultValue = true)
+    val (blurStyle) = rememberEnumPreference(HeroBlurStyleKey, defaultValue = HeroBlurStyle.BALANCED)
 
     if (!isSingleItem) {
         val canAdvance by androidx.compose.runtime.rememberUpdatedState {
             !heroHeld() && heroScrollProgressProvider() <= HeroStillFrom
         }
         val latestItems by androidx.compose.runtime.rememberUpdatedState(items)
-        LaunchedEffect(pagerState, items.size, dragging, gacha.phase, heroLifecycle) {
-            if (dragging) return@LaunchedEffect
-            // paused while backgrounded so the hero stops waking every 5.5 s and prefetching 1200 px covers
+        LaunchedEffect(pagerState, items.size, dragging, gacha.phase, heroLifecycle, slideSpeed) {
+            if (dragging || slideSpeed == HeroSlideSpeed.OFF) return@LaunchedEffect
+            // paused while backgrounded so the hero stops waking and prefetching covers
             heroLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     // sleep until home can show a full turn of the next card
                     if (!canAdvance()) snapshotFlow { canAdvance() }.first { it }
                     val onGacha = latestItems[pagerState.currentPage.mod(latestItems.size)] is GachaItem
+                    val baseDelay = slideSpeed.millis.coerceAtLeast(3_000L)
                     // the gacha card waits for you, twice as long while idle, and once it has rolled it stays until you swipe on
                     if (onGacha && gacha.phase != GachaPhase.Idle) return@repeatOnLifecycle
-                    delay(if (onGacha) HeroAdvanceMillis * 2 else HeroAdvanceMillis)
+                    delay(if (onGacha) baseDelay * 2 else baseDelay)
                     // scrolled away there's nothing to show the next card to, and mid transition or under the player nobody's looking either
                     if (!canAdvance()) continue
                     pagerState.animateScrollToPage(
@@ -796,8 +953,9 @@ private fun HeroPager(
                     else cards[(pagerState.settledPage + 1).mod(cards.size)].thumbnailUrl
                 }.collectLatest { url ->
                     if (url != null) {
+                        val upgraded = heroUpgradeCoverUrl(url, 1200)
                         context.imageLoader.execute(
-                            ImageRequest.Builder(context).data(url.resize(800, 800)).size(800, 800).build()
+                            ImageRequest.Builder(context).data(upgraded).size(1200, 1200).build()
                         )
                     }
                 }
@@ -806,7 +964,7 @@ private fun HeroPager(
     }
 
     val (disableBlur) = rememberPreference(DisableBlurKey, defaultValue = false)
-    val edgeBlur = !disableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val edgeBlur = !disableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurStyle != HeroBlurStyle.CRISP
 
     var canvasAttached by remember { mutableStateOf(false) }
     LaunchedEffect(navSettledState) {
@@ -878,6 +1036,7 @@ private fun HeroPager(
                     // a peeking card holds its canvas still, so only the one in front decodes video
                     canvasMayPlay = { navSettledState.value && (!peek || pagerState.settledPage == page) },
                     edgeBlur = edgeBlur,
+                    blurStyle = blurStyle,
                     heroScrollProgressProvider = heroScrollProgressProvider,
                     onPrimaryClick = {
                         if (isPlaying && nowPlaying?.id == item.mediaId) {
@@ -889,6 +1048,44 @@ private fun HeroPager(
                 )
             }
         }
+        }
+        if (showIndicator && items.size > 1 && !isTvLayout()) {
+            HeroSlideIndicator(
+                count = items.size,
+                activeIndex = pagerState.currentPage.mod(items.size),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = HomeContentInset, bottom = if (isWideLayout() && isLandscapeWindow()) LandscapeHeroTextBottom + 10.dp else 72.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroSlideIndicator(
+    count: Int,
+    activeIndex: Int,
+    modifier: Modifier = Modifier,
+) {
+    val shownCount = count.coerceAtMost(7)
+    val activeSlot = if (count <= 7) activeIndex else ((activeIndex.toFloat() / (count - 1).coerceAtLeast(1)) * 6f).roundToInt().coerceIn(0, 6)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.28f))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    ) {
+        repeat(shownCount) { i ->
+            val selected = i == activeSlot
+            val width by animateDpAsState(if (selected) 16.dp else 5.dp, tween(220), label = "heroDotW")
+            Box(
+                modifier = Modifier
+                    .size(width = width, height = 5.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Color.White else Color.White.copy(alpha = 0.36f)),
+            )
         }
     }
 }
@@ -907,6 +1104,7 @@ private fun HeroPage(
     canvasAttached: Boolean,
     canvasMayPlay: () -> Boolean,
     edgeBlur: Boolean,
+    blurStyle: HeroBlurStyle = HeroBlurStyle.BALANCED,
     heroScrollProgressProvider: () -> Float,
     onPrimaryClick: () -> Unit,
 ) {
@@ -917,6 +1115,7 @@ private fun HeroPage(
             item = item,
             modifier = Modifier.pageMediaDrift(pageOffset, peek),
             edgeBlur = edgeBlur,
+            blurStyle = blurStyle,
             isPagerMoving = isPagerMoving,
             canvasAttached = canvasAttached,
             canvasMayPlay = canvasMayPlay,
@@ -931,8 +1130,18 @@ private fun HeroPage(
                 .matchParentSize()
                 .pageTextDrift(pageOffset, peek)
         ) {
-            val title = (if (item.mainTextRes != 0) stringResource(item.mainTextRes) else item.mainText)
-                .let { if (item.subText.isNotEmpty()) "$it - ${item.subText}" else it }
+            val title = when {
+                item is MonthlyRecapHeroItem -> stringResource(R.string.verse_hero_recap_title, item.monthLabel)
+                item.mainTextRes != 0 -> stringResource(item.mainTextRes)
+                else -> item.mainText
+            }.let {
+                val sub = when (item) {
+                    is LikedMixHeroItem -> stringResource(R.string.verse_hero_count_songs, item.count)
+                    is OfflineReadyHeroItem -> stringResource(R.string.verse_hero_count_songs, item.count)
+                    else -> item.subText
+                }
+                if (sub.isNotEmpty()) "$it - $sub" else it
+            }
             HeroText(
                 label = item.label(isThisPlaying),
                 title = title,
@@ -978,6 +1187,7 @@ private fun HeroMedia(
     item: HeroCarouselItem,
     modifier: Modifier = Modifier,
     edgeBlur: Boolean,
+    blurStyle: HeroBlurStyle = HeroBlurStyle.BALANCED,
     isPagerMoving: () -> Boolean,
     canvasAttached: Boolean,
     canvasMayPlay: () -> Boolean,
@@ -1002,10 +1212,14 @@ private fun HeroMedia(
     // derived so scrolling only recomposes when the hero starts moving, and the video stops then so the scroll blur works from a still frame
     val heroAtRest by remember { derivedStateOf { heroScrollProgressProvider() < HeroStillFrom } }
 
-    val imageRequest = remember(item.thumbnailUrl, context) {
+    var useRawFallback by remember(item.thumbnailUrl) { mutableStateOf(false) }
+    val imageUrl = remember(item.thumbnailUrl, useRawFallback) {
+        if (useRawFallback) item.thumbnailUrl else heroUpgradeCoverUrl(item.thumbnailUrl, 1200)
+    }
+    val imageRequest = remember(imageUrl, context) {
         ImageRequest.Builder(context)
-            .data(item.thumbnailUrl?.resize(800, 800))
-            .size(800, 800)
+            .data(imageUrl)
+            .size(1200, 1200)
             .crossfade(300)
             .build()
     }
@@ -1040,6 +1254,7 @@ private fun HeroMedia(
                         model = imageRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        onError = { if (!useRawFallback && imageUrl != item.thumbnailUrl) useRawFallback = true },
                         modifier = Modifier.lookCover().fillMaxSize()
                     )
 
@@ -1055,8 +1270,12 @@ private fun HeroMedia(
 
         // on a tv the words sit on the wash beside the cover, and a band there would only blur the cover's lower half
         if (edgeBlur && !isTvLayout()) {
-            HeroBlurBand(mediaLayer, atTop = true, heightFraction = 0.46f, radius = 22f)
-            HeroBlurBand(mediaLayer, atTop = false, heightFraction = 0.5f, radius = 30f)
+            val topFraction = if (blurStyle == HeroBlurStyle.SOFT) 0.46f else 0.24f
+            val topRadius = if (blurStyle == HeroBlurStyle.SOFT) 22f else 14f
+            val bottomFraction = if (blurStyle == HeroBlurStyle.SOFT) 0.50f else 0.34f
+            val bottomRadius = if (blurStyle == HeroBlurStyle.SOFT) 30f else 18f
+            HeroBlurBand(mediaLayer, atTop = true, heightFraction = topFraction, radius = topRadius)
+            HeroBlurBand(mediaLayer, atTop = false, heightFraction = bottomFraction, radius = bottomRadius)
         }
     }
 }
@@ -1719,8 +1938,11 @@ private class GachaState {
     val tints = mutableStateMapOf<String, GachaTint>()
 }
 
-private fun pickGachaCandidates(pool: List<MediaMetadata>): List<MediaMetadata> =
-    pool.distinctBy { it.id }.shuffled().take(GachaCandidates)
+private fun pickGachaCandidates(pool: List<MediaMetadata>): List<MediaMetadata> {
+    val distinct = pool.distinctBy { it.id }
+    val (sharp, rest) = distinct.partition { isSharpSquareCoverUrl(it.thumbnailUrl) }
+    return (sharp.shuffled() + rest.shuffled()).take(GachaCandidates)
+}
 
 /** swaps the covers that are out of sight for fresh ones, so every roll has something new on it */
 private fun refreshHiddenCandidates(state: GachaState, pool: List<MediaMetadata>): List<MediaMetadata> {
@@ -2015,7 +2237,7 @@ private fun GachaPage(
             candidates.forEachIndexed { index, song ->
                 key(song.id) {
                     AsyncImage(
-                        model = song.thumbnailUrl?.resize(544, 544),
+                        model = song.thumbnailUrl?.resize(720, 720),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         placeholder = blankCover,

@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.gif.repeatCount
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState
 
 @Composable
@@ -43,12 +44,12 @@ fun rememberProfileAvatarModel(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    var isStarted by remember(lifecycleOwner) {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    var isResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, _ ->
-            isStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            isResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -68,17 +69,17 @@ fun rememberProfileAvatarModel(
     }
 
     val playerExpanded = LocalPlayerBottomSheetState.current?.isExpanded == true
-    val shouldAnimate = isStarted && !powerSave && !playerExpanded
+    val shouldAnimate = isResumed && !powerSave && !playerExpanded
 
     return remember(context, model, sizePx, shouldAnimate) {
         ImageRequest.Builder(context)
             .data(model)
             .size(sizePx, sizePx)
+            .memoryCachePolicy(CachePolicy.DISABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .diskCacheKey(model)
-            .apply {
-                if (!shouldAnimate) repeatCount(0)
-            }
+            .crossfade(false)
+            .repeatCount(if (shouldAnimate) -1 else 0)
             .build()
     }
 }
