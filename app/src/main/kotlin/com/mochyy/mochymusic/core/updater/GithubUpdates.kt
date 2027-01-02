@@ -16,6 +16,10 @@ import java.net.URL
 const val GithubOwner = "realidkroo"
 const val GithubRepo = "Mochy-Music"
 
+const val VerseGithubOwner = "Senrei-EX"
+const val VerseGithubRepo = "Verse"
+const val VerseGithubRepoUrl = "https://github.com/$VerseGithubOwner/$VerseGithubRepo"
+
 const val GithubProfileUrl = "https://github.com/$GithubOwner"
 const val GithubRepoUrl = "https://github.com/$GithubOwner/$GithubRepo"
 const val InstagramUrl = "https://www.instagram.com/furfurrfoxx/"
@@ -25,7 +29,7 @@ const val ThreadsUrl = "https://www.threads.net/@furfurrfoxx"
 const val DiscordUrl = "https://discord.gg/NTmqVphbRY"
 
 private const val ReleasesApi =
-    "https://api.github.com/repos/$GithubOwner/$GithubRepo/releases?per_page=20"
+    "https://api.github.com/repos/$VerseGithubOwner/$VerseGithubRepo/releases?per_page=20"
 
 data class GithubRelease(
     val title: String,
@@ -85,8 +89,8 @@ fun parseFullVersion(text: String): FullVersion {
 
 private const val CacheTtlMillis = 15L * 60L * 1000L
 
-// older releases in this repo are the app under its old ids (musicfy, then com.mochyy.mochymusic), so updating or "downgrading" to one would add a second app instead
-private val FirstReleaseWithThisId = FullVersion(major = 10, minor = 0, patch = 0)
+// Verse personal releases start at 1.0.0
+private val FirstReleaseWithThisId = FullVersion(major = 1, minor = 0, patch = 0)
 
 /** A release with the version it was parsed to, so it can be compared without parsing again. */
 private class ParsedRelease(val version: FullVersion, val release: GithubRelease)
@@ -145,21 +149,21 @@ suspend fun getPreviousRelease(channel: UpdateChannel, force: Boolean = false): 
     }
 }
 
-// Verse personal build: self-updates are managed via your own GitHub Actions APKs (REQUEST_INSTALL_PACKAGES removed)
-private suspend fun fetchReleases(): Result<List<ParsedRelease>> = Result.success(emptyList())
-
-@Suppress("unused")
-private suspend fun fetchUpstreamReleasesLegacy(): Result<List<ParsedRelease>> = withContext(Dispatchers.IO) {
+private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(Dispatchers.IO) {
     runCatching {
         val connection = (URL(ReleasesApi).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12_000
             readTimeout = 12_000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "mochy-android")
+            setRequestProperty("User-Agent", "Verse-Android")
         }
-        val json = connection.inputStream.bufferedReader().use { it.readText() }
+        val json = try {
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
         val releases = JSONArray(json)
-        val appArch = runCatching { BuildConfig.ARCHITECTURE }.getOrDefault("universal")
+        val appArch = runCatching { BuildConfig.ARCHITECTURE }.getOrDefault("arm64")
 
         buildList {
             for (i in 0 until releases.length()) {
@@ -188,6 +192,10 @@ private suspend fun fetchUpstreamReleasesLegacy(): Result<List<ParsedRelease>> =
                 var fallbackName: String? = null
                 var fallbackSize = 0L
 
+                var fastFallbackUrl: String? = null
+                var fastFallbackName: String? = null
+                var fastFallbackSize = 0L
+
                 if (assets != null) {
                     for (a in 0 until assets.length()) {
                         val asset = assets.getJSONObject(a)
@@ -195,11 +203,25 @@ private suspend fun fetchUpstreamReleasesLegacy(): Result<List<ParsedRelease>> =
                         if (!name.endsWith(".apk", ignoreCase = true)) continue
                         val url = asset.optString("browser_download_url").orEmpty()
                         val size = asset.optLong("size", 0L)
+                        val isFast = name.contains("-fast.apk", ignoreCase = true)
 
-                        if (appArch.isNotBlank() && appArch != "universal" && name.contains(appArch, ignoreCase = true)) {
-                            selectedUrl = url
-                            selectedName = name
-                            selectedSize = size
+                        if (isFast) {
+                            if (fastFallbackUrl == null || (appArch.isNotBlank() && name.contains(appArch, ignoreCase = true))) {
+                                fastFallbackUrl = url
+                                fastFallbackName = name
+                                fastFallbackSize = size
+                            }
+                            continue
+                        }
+
+                        if ((appArch.isNotBlank() && appArch != "universal" && name.contains(appArch, ignoreCase = true)) ||
+                            name.contains("arm64", ignoreCase = true)
+                        ) {
+                            if (selectedUrl == null) {
+                                selectedUrl = url
+                                selectedName = name
+                                selectedSize = size
+                            }
                         } else if (name.contains("universal", ignoreCase = true)) {
                             universalUrl = url
                             universalName = name
@@ -212,12 +234,13 @@ private suspend fun fetchUpstreamReleasesLegacy(): Result<List<ParsedRelease>> =
                     }
                 }
 
-                val apkUrl = selectedUrl ?: universalUrl ?: fallbackUrl
-                val apkName = selectedName ?: universalName ?: fallbackName
+                val apkUrl = selectedUrl ?: universalUrl ?: fallbackUrl ?: fastFallbackUrl
+                val apkName = selectedName ?: universalName ?: fallbackName ?: fastFallbackName
                 val apkSize = when {
                     selectedUrl != null -> selectedSize
                     universalUrl != null -> universalSize
-                    else -> fallbackSize
+                    fallbackUrl != null -> fallbackSize
+                    else -> fastFallbackSize
                 }
 
                 add(
@@ -228,7 +251,7 @@ private suspend fun fetchUpstreamReleasesLegacy(): Result<List<ParsedRelease>> =
                             tag = tag,
                             version = displayVersion,
                             body = release.optString("body").orEmpty(),
-                            htmlUrl = release.optString("html_url").orEmpty().ifBlank { "$GithubRepoUrl/releases" },
+                            htmlUrl = release.optString("html_url").orEmpty().ifBlank { "$VerseGithubRepoUrl/releases" },
                             apkUrl = apkUrl,
                             apkName = apkName,
                             apkSizeBytes = apkSize,

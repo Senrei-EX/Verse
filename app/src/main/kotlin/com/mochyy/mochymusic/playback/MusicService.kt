@@ -403,6 +403,7 @@ class MusicService :
 
     /** the outputs, the one picked in the player, the usb dac's mixer, and whether 32-bit float may pass */
     val audioOutputs by lazy { com.mochyy.mochymusic.playback.audio.AudioOutputs(this) }
+    private val perDeviceVolumeMemory by lazy { com.mochyy.mochymusic.playback.audio.PerDeviceVolumeMemory(this) }
 
     /** the exclusive output every player shares: bit-perfect, aaudio exclusive and the direct usb driver */
     val audioPass by lazy {
@@ -1259,6 +1260,7 @@ class MusicService :
         audioOutputs.resampler = dataStore.get(HiFiResamplerKey, false)
         audioFx.normalize = dataStore.get(AudioNormalizationKey, true)
         audioOutputs.start()
+        perDeviceVolumeMemory.start()
         audioPass.start()
         player = createExoPlayer()
         player.addListener(this@MusicService)
@@ -2090,6 +2092,10 @@ class MusicService :
                 audioOutputs.passthrough = passthrough
                 audioOutputs.resampler = resampler
             }
+        dataStore.data
+            .map { it[com.mochyy.mochymusic.constants.PerDeviceVolumeKey] ?: false }
+            .distinctUntilChanged()
+            .collect(scope) { perDeviceVolumeMemory.enabled = it }
         val wantsFloat = dataStore.data.map { prefs ->
             (prefs[HiResOutputKey] ?: false) &&
                 !(prefs[SkipSilenceKey] ?: false) &&
@@ -2108,7 +2114,8 @@ class MusicService :
         }.distinctUntilChanged().collect(scope) { audioOutputs.floatAllowed = it }
 
         // 3d sims plays differently on headphones and on a speaker, so it follows wherever the music goes
-        audioOutputs.devices.collect(scope) {
+        audioOutputs.devices.collect(scope) { list ->
+            perDeviceVolumeMemory.onRouteChanged(list.firstOrNull { d -> d.isActive })
             audioLab.setStageOutput(com.mochyy.mochymusic.eq.stage.StageOutput.of(this, audioOutputs.activeDevice()))
         }
         // the room and the mixer render at 48 khz at most: at 192 khz they'd cost four to sixteen times the work for nothing anyone hears
@@ -4674,6 +4681,7 @@ class MusicService :
 
     override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
         super.onDeviceVolumeChanged(volume, muted)
+        perDeviceVolumeMemory.onVolumeChanged()
         val pauseOnMute = dataStore.get(PauseOnMute, false)
 
         if ((volume == 0 || muted) && pauseOnMute) {
@@ -5668,6 +5676,7 @@ class MusicService :
         selfControllerFuture = null
 
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        perDeviceVolumeMemory.release()
         audioOutputs.release()
         audioPass.release()
         castConnectionHandler?.release()

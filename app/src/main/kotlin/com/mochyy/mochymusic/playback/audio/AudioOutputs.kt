@@ -106,8 +106,15 @@ class AudioOutputs(private val context: Context) {
     @Volatile
     private var mixedDevice: AudioDeviceInfo? = null
 
+    private val delayedRefresh = Runnable { routeChanged() }
+
     private val callback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = routeChanged()
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            routeChanged()
+            // Samsung One UI / Android 13+ often finishes A2DP/BLE media routing slightly after the callback fires
+            mainHandler.removeCallbacks(delayedRefresh)
+            mainHandler.postDelayed(delayedRefresh, 400L)
+        }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
             if (removedDevices.any { it.id == chosenId }) chosenId = null
@@ -116,6 +123,8 @@ class AudioOutputs(private val context: Context) {
                 _mixer.value = null
             }
             routeChanged()
+            mainHandler.removeCallbacks(delayedRefresh)
+            mainHandler.postDelayed(delayedRefresh, 300L)
         }
     }
 
@@ -124,7 +133,10 @@ class AudioOutputs(private val context: Context) {
         routeChanged()
     }
 
+    fun refresh() = routeChanged()
+
     fun release() {
+        mainHandler.removeCallbacks(delayedRefresh)
         runCatching { audioManager.unregisterAudioDeviceCallback(callback) }
         clearMixer()
     }

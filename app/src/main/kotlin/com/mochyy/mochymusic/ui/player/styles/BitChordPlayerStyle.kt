@@ -67,6 +67,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -173,6 +175,8 @@ import com.mochyy.mochymusic.constants.BitChordVibrantChromeKey
 import com.mochyy.mochymusic.constants.CanvasThumbnailAnimationKey
 import com.mochyy.mochymusic.constants.CanvasWifiOnlyKey
 import com.mochyy.mochymusic.modules.skin.SheetKind
+import com.mochyy.mochymusic.playback.audio.AudioOutputs
+import com.mochyy.mochymusic.playback.audio.BluetoothCodecWatcher
 import com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState
 import com.mochyy.mochymusic.ui.component.tapOrHold
 import com.mochyy.mochymusic.ui.player.CanvasArtworkPlayer
@@ -853,10 +857,33 @@ private fun BitChordArtworkMeshBackdrop(
 
 // ---- Live Android STREAM_MUSIC volume & output route ----------------------------------------
 
+private enum class CoverBurstKind { PLAY, PAUSE, LIKED, UNLIKED }
+
 private data class OutputRouteInfo(
     val name: String,
     @DrawableRes val iconRes: Int?, // null = use BitChordGlyphs.AirPlay
+    val kind: AudioOutputs.Kind = AudioOutputs.Kind.PHONE,
 )
+
+private fun formatSampleRateKhz(sr: Int): String =
+    if (sr % 1000 == 0) "${sr / 1000} kHz"
+    else String.format(java.util.Locale.US, "%.1f kHz", sr / 1000f)
+
+@Composable
+private fun rememberBluetoothCodecState(
+    preview: Boolean,
+    isBluetoothActive: Boolean,
+): BluetoothCodecWatcher.State {
+    if (preview || !isBluetoothActive) return BluetoothCodecWatcher.State.None
+    val context = LocalContext.current
+    val watcher = remember(context) { BluetoothCodecWatcher(context) }
+    DisposableEffect(watcher) {
+        watcher.start()
+        onDispose { watcher.stop() }
+    }
+    val state by watcher.state.collectAsState()
+    return state
+}
 
 @Composable
 private fun rememberSystemVolume(preview: Boolean): Pair<Float, (Float) -> Unit> {
@@ -903,42 +930,132 @@ private fun rememberSystemVolume(preview: Boolean): Pair<Float, (Float) -> Unit>
 }
 
 @Composable
-private fun rememberOutputRoute(preview: Boolean, refreshKey: Any?): OutputRouteInfo {
+private fun rememberOutputRoute(
+    preview: Boolean,
+    connection: com.mochyy.mochymusic.playback.PlayerConnection?,
+    refreshKey: Any?,
+): OutputRouteInfo {
     val context = LocalContext.current
-    return remember(context, preview, refreshKey) {
-        if (preview) return@remember OutputRouteInfo("Phone Speaker", null)
+    val serviceDevices by remember(connection) {
+        connection?.service?.audioOutputs?.devices ?: MutableStateFlow(emptyList())
+    }.collectAsState()
+    var routeTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(context, connection, preview) {
+        if (preview) return@DisposableEffect onDispose { }
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return@remember OutputRouteInfo("Phone Speaker", null)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val delayedTick = Runnable {
+            connection?.service?.audioOutputs?.refresh()
+            routeTick++
+        }
+        fun bumpRoute() {
+            connection?.service?.audioOutputs?.refresh()
+            routeTick++
+            mainHandler.removeCallbacks(delayedTick)
+            mainHandler.postDelayed(delayedTick, 350L)
+        }
+        val deviceCallback = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = bumpRoute()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = bumpRoute()
+        }
+        val routeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: android.content.Intent?) = bumpRoute()
+        }
+        runCatching { audioManager?.registerAudioDeviceCallback(deviceCallback, mainHandler) }
+        val filter = IntentFilter().apply {
+            addAction(android.bluetooth.BluetoothA2dp.ACTION_ACTIVE_DEVICE_CHANGED)
+            addAction(android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(AudioManager.ACTION_HEADSET_PLUG)
+            addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context,
+                routeReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+        }
+        onDispose {
+            mainHandler.removeCallbacks(delayedTick)
+            runCatching { audioManager?.unregisterAudioDeviceCallback(deviceCallback) }
+            runCatching { context.unregisterReceiver(routeReceiver) }
+        }
+    }
+
+    return remember(context, preview, refreshKey, serviceDevices, routeTick) {
+        if (preview) return@remember OutputRouteInfo("Phone Speaker", null, AudioOutputs.Kind.PHONE)
+        val activeFromService = serviceDevices.firstOrNull { it.isActive }
+        if (activeFromService != null) {
+            return@remember when (activeFromService.kind) {
+                AudioOutputs.Kind.BLUETOOTH -> {
+                    val label = activeFromService.name.ifBlank { "Bluetooth" }
+                    val icon = if (activeFromService.type == AudioDeviceInfo.TYPE_BLE_SPEAKER || label.contains("speaker", ignoreCase = true)) {
+                        R.drawable.ic_bitchord_output_speaker
+                    } else {
+                        R.drawable.ic_bitchord_output_buds
+                    }
+                    OutputRouteInfo(label, icon, AudioOutputs.Kind.BLUETOOTH)
+                }
+                AudioOutputs.Kind.USB -> OutputRouteInfo(
+                    activeFromService.name.ifBlank { "USB DAC" },
+                    R.drawable.ic_bitchord_output_buds,
+                    AudioOutputs.Kind.USB,
+                )
+                AudioOutputs.Kind.WIRED ->
+                    OutputRouteInfo("Wired Headphones", R.drawable.ic_bitchord_output_buds, AudioOutputs.Kind.WIRED)
+                AudioOutputs.Kind.HDMI -> OutputRouteInfo(
+                    activeFromService.name.ifBlank { "HDMI" },
+                    R.drawable.ic_bitchord_output_speaker,
+                    AudioOutputs.Kind.HDMI,
+                )
+                AudioOutputs.Kind.PHONE ->
+                    OutputRouteInfo("Phone Speaker", null, AudioOutputs.Kind.PHONE)
+            }
+        }
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return@remember OutputRouteInfo("Phone Speaker", null, AudioOutputs.Kind.PHONE)
+        val preferred = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                audioManager.getAudioDevicesForAttributes(AudioOutputs.MediaAttributes).firstOrNull()
+            }.getOrNull()
+        } else null
         val outputs = runCatching { audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull().orEmpty()
-        val bt = outputs.firstOrNull {
+        val chosen = preferred ?: outputs.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
                 it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
                 it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER
-        }
-        val usb = outputs.firstOrNull {
+        } ?: outputs.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
                 it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-        }
-        val wired = outputs.firstOrNull {
+        } ?: outputs.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
                 it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET
         }
-        when {
-            bt != null -> {
-                val label = bt.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth"
-                val icon = if (bt.type == AudioDeviceInfo.TYPE_BLE_SPEAKER || label.contains("speaker", ignoreCase = true)) {
+        when (chosen?.let { AudioOutputs.kindOf(it.type) }) {
+            AudioOutputs.Kind.BLUETOOTH -> {
+                val label = chosen.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth"
+                val icon = if (chosen.type == AudioDeviceInfo.TYPE_BLE_SPEAKER || label.contains("speaker", ignoreCase = true)) {
                     R.drawable.ic_bitchord_output_speaker
                 } else {
                     R.drawable.ic_bitchord_output_buds
                 }
-                OutputRouteInfo(label, icon)
+                OutputRouteInfo(label, icon, AudioOutputs.Kind.BLUETOOTH)
             }
-            usb != null -> OutputRouteInfo(
-                usb.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB DAC",
+            AudioOutputs.Kind.USB -> OutputRouteInfo(
+                chosen.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB DAC",
                 R.drawable.ic_bitchord_output_buds,
+                AudioOutputs.Kind.USB,
             )
-            wired != null -> OutputRouteInfo("Wired Headphones", R.drawable.ic_bitchord_output_buds)
-            else -> OutputRouteInfo("Phone Speaker", null)
+            AudioOutputs.Kind.WIRED ->
+                OutputRouteInfo("Wired Headphones", R.drawable.ic_bitchord_output_buds, AudioOutputs.Kind.WIRED)
+            AudioOutputs.Kind.HDMI -> OutputRouteInfo(
+                chosen.productName?.toString()?.takeIf { it.isNotBlank() } ?: "HDMI",
+                R.drawable.ic_bitchord_output_speaker,
+                AudioOutputs.Kind.HDMI,
+            )
+            else -> OutputRouteInfo("Phone Speaker", null, AudioOutputs.Kind.PHONE)
         }
     }
 }
@@ -1079,17 +1196,51 @@ internal fun BitChordPlayerStyle(
     val titleText = track.title.ifBlank { if (preview) "Now Playing" else "" }
     val artistText = track.artist.ifBlank { if (preview) "Artist" else "" }
     val (volume, setVolume) = rememberSystemVolume(preview = preview)
-    val outputRoute = rememberOutputRoute(preview = preview, refreshKey = mediaId)
-    val smartOutputCaption = remember(outputRoute.name, facts?.sampleRate) {
-        val sr = facts?.sampleRate?.takeIf { it > 0 }
-        if (sr != null) {
-            val rateStr = if (sr % 1000 == 0) "${sr / 1000} kHz"
-            else String.format(java.util.Locale.US, "%.1f kHz", sr / 1000f)
-            "${outputRoute.name} \u2022 $rateStr"
-        } else {
-            outputRoute.name
+    val outputRoute = rememberOutputRoute(preview = preview, connection = connection, refreshKey = mediaId)
+    val btCodecState = rememberBluetoothCodecState(
+        preview = preview,
+        isBluetoothActive = outputRoute.kind == AudioOutputs.Kind.BLUETOOTH,
+    )
+    val usbMixer by remember(connection) {
+        connection?.service?.audioOutputs?.mixer ?: MutableStateFlow(null)
+    }.collectAsState()
+    val smartOutputCaption = remember(outputRoute, btCodecState, usbMixer, facts?.sampleRate) {
+        val streamRate = facts?.sampleRate?.takeIf { it > 0 }
+        when (outputRoute.kind) {
+            AudioOutputs.Kind.BLUETOOTH -> when (btCodecState) {
+                is BluetoothCodecWatcher.State.Known -> {
+                    val rate = btCodecState.codec.sampleRate?.takeIf { it > 0 } ?: streamRate
+                    buildString {
+                        append(outputRoute.name)
+                        append(" \u2022 ")
+                        append(btCodecState.codec.name)
+                        if (rate != null) {
+                            append(" \u2022 ")
+                            append(formatSampleRateKhz(rate))
+                        }
+                    }
+                }
+                is BluetoothCodecWatcher.State.LeAudio -> {
+                    buildString {
+                        append(outputRoute.name)
+                        append(" \u2022 LC3")
+                        if (streamRate != null) {
+                            append(" \u2022 ")
+                            append(formatSampleRateKhz(streamRate))
+                        }
+                    }
+                }
+                else -> if (streamRate != null) "${outputRoute.name} \u2022 ${formatSampleRateKhz(streamRate)}" else outputRoute.name
+            }
+            AudioOutputs.Kind.USB -> {
+                val rate = usbMixer?.sampleRate?.takeIf { it > 0 } ?: streamRate
+                if (rate != null) "${outputRoute.name} \u2022 ${formatSampleRateKhz(rate)}" else outputRoute.name
+            }
+            else -> if (streamRate != null) "${outputRoute.name} \u2022 ${formatSampleRateKhz(streamRate)}" else outputRoute.name
         }
     }
+    var coverBurstKind by remember { mutableStateOf<CoverBurstKind?>(null) }
+    var coverBurstSeq by remember { mutableIntStateOf(0) }
     val sleepTimer = connection?.service?.sleepTimer
     var sleepTimerLabel by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(
@@ -1175,10 +1326,22 @@ internal fun BitChordPlayerStyle(
         onDoubleTap = if (!preview) ({ localOffset ->
             when (doubleTapAction) {
                 BitChordDoubleTapAction.LIKE -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     val rootPos = rootTopLeft + localOffset
-                    actions.onDoubleTapLike?.invoke(rootPos) ?: connection?.toggleLike()
+                    if (actions.onDoubleTapLike != null) {
+                        actions.onDoubleTapLike.invoke(rootPos)
+                    } else {
+                        coverBurstKind = if (liked) CoverBurstKind.UNLIKED else CoverBurstKind.LIKED
+                        coverBurstSeq++
+                        connection?.toggleLike()
+                    }
                 }
-                BitChordDoubleTapAction.PLAY_PAUSE -> connection?.togglePlayPause()
+                BitChordDoubleTapAction.PLAY_PAUSE -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    coverBurstKind = if (isPlaying) CoverBurstKind.PAUSE else CoverBurstKind.PLAY
+                    coverBurstSeq++
+                    connection?.togglePlayPause()
+                }
                 BitChordDoubleTapAction.OFF -> Unit
             }
         }) else null,
@@ -1204,67 +1367,75 @@ internal fun BitChordPlayerStyle(
                 }
                 Row(modifier = Modifier.fillMaxSize()) {
                     // Left half: full-bleed dissolving cover OR floating rounded card
-                    if (coverMode != BitChordCoverMode.ROUNDED_CARD) {
-                        Box(
-                            modifier = Modifier
-                                .weight(0.46f)
-                                .fillMaxHeight()
-                                .playerCoverEnd(morphPages, coverFlyLayer, corner = 0f, melts = null)
-                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                .drawWithContent {
-                                    drawContent()
-                                    val fadeStart = size.width * (1f - LANDSCAPE_FADE_FRACTION)
-                                    drawRect(
-                                        brush = Brush.horizontalGradient(
-                                            colorStops = HorizontalDissolveStops,
-                                            startX = fadeStart,
-                                            endX = size.width,
-                                        ),
-                                        blendMode = BlendMode.DstIn,
-                                    )
-                                },
-                        ) {
+                    Box(modifier = Modifier.weight(0.46f).fillMaxHeight()) {
+                        if (coverMode != BitChordCoverMode.ROUNDED_CARD) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .then(
-                                        if (coverFlyLayer == null) Modifier
-                                        else Modifier.drawWithContent {
-                                            coverFlyLayer.record { this@drawWithContent.drawContent() }
-                                            drawLayer(coverFlyLayer)
-                                        },
-                                    ),
+                                    .playerCoverEnd(morphPages, coverFlyLayer, corner = 0f, melts = null)
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithContent {
+                                        drawContent()
+                                        val fadeStart = size.width * (1f - LANDSCAPE_FADE_FRACTION)
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colorStops = HorizontalDissolveStops,
+                                                startX = fadeStart,
+                                                endX = size.width,
+                                            ),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    },
                             ) {
-                                BitChordCoverLayer(
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (coverFlyLayer == null) Modifier
+                                            else Modifier.drawWithContent {
+                                                coverFlyLayer.record { this@drawWithContent.drawContent() }
+                                                drawLayer(coverFlyLayer)
+                                            },
+                                        ),
+                                ) {
+                                    BitChordCoverLayer(
+                                        carousel = carousel,
+                                        artworkUrl = track.artwork,
+                                        preview = preview,
+                                    )
+                                }
+                                BitChordAnimatedCanvasOverlay(
                                     carousel = carousel,
-                                    artworkUrl = track.artwork,
                                     preview = preview,
+                                    morphPages = morphPages,
                                 )
                             }
-                            BitChordAnimatedCanvasOverlay(
-                                carousel = carousel,
-                                preview = preview,
-                                morphPages = morphPages,
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(0.46f)
-                                .fillMaxHeight()
-                                .padding(start = insets.start + 24.dp, top = insets.top + 20.dp, bottom = insets.bottom + 20.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BitChordRoundedCoverCard(
-                                carousel = carousel,
-                                artworkUrl = track.artwork,
-                                isPlaying = isPlaying,
-                                preview = preview,
-                                pages = morphPages,
-                                flyLayer = coverFlyLayer,
+                        } else {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxHeight(0.86f)
-                                    .aspectRatio(1f),
+                                    .fillMaxSize()
+                                    .padding(start = insets.start + 24.dp, top = insets.top + 20.dp, bottom = insets.bottom + 20.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BitChordRoundedCoverCard(
+                                    carousel = carousel,
+                                    artworkUrl = track.artwork,
+                                    isPlaying = isPlaying,
+                                    preview = preview,
+                                    pages = morphPages,
+                                    flyLayer = coverFlyLayer,
+                                    modifier = Modifier
+                                        .fillMaxHeight(0.86f)
+                                        .aspectRatio(1f),
+                                )
+                            }
+                        }
+                        if (!preview) {
+                            BitChordDoubleTapBurstOverlay(
+                                kind = coverBurstKind,
+                                seq = coverBurstSeq,
+                                likeIconStyle = likeIconStyle,
+                                modifier = Modifier.align(Alignment.Center),
                             )
                         }
                     }
@@ -1755,6 +1926,21 @@ internal fun BitChordPlayerStyle(
                                 ),
                             ),
                     )
+                    if (!preview && !compact) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(heroHeight)
+                                .align(Alignment.TopCenter),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BitChordDoubleTapBurstOverlay(
+                                kind = coverBurstKind,
+                                seq = coverBurstSeq,
+                                likeIconStyle = likeIconStyle,
+                            )
+                        }
+                    }
                     bottomSection(Modifier.align(Alignment.BottomCenter))
                 } else {
                     Column(
@@ -1853,6 +2039,14 @@ internal fun BitChordPlayerStyle(
                                         modifier = Modifier.size(cardSize),
                                     )
                                 }
+                            }
+                            if (!preview && !compact) {
+                                BitChordDoubleTapBurstOverlay(
+                                    kind = coverBurstKind,
+                                    seq = coverBurstSeq,
+                                    likeIconStyle = likeIconStyle,
+                                    modifier = Modifier.align(BiasAlignment(0f, 0.18f)),
+                                )
                             }
                         }
                         bottomSection(Modifier)
@@ -2862,6 +3056,8 @@ private fun BitChordThinSlider(
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val haptics = LocalHapticFeedback.current
+    var edgeDetent by remember { mutableIntStateOf(0) }
     var overscroll by remember { mutableFloatStateOf(0f) }
     val stretch by animateFloatAsState(
         targetValue = overscroll,
@@ -2885,6 +3081,11 @@ private fun BitChordThinSlider(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startFrac = (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        edgeDetent = when {
+                            startFrac <= 0.005f -> -1
+                            startFrac >= 0.995f -> 1
+                            else -> 0
+                        }
                         currentOnDragStart(startFrac)
                         overscroll = 0f
                         down.consume()
@@ -2898,16 +3099,27 @@ private fun BitChordThinSlider(
                             }
                             if (pointer.positionChanged()) {
                                 val rawFrac = pointer.position.x / size.width.coerceAtLeast(1)
+                                val clamped = rawFrac.coerceIn(0f, 1f)
+                                if (clamped <= 0.002f && edgeDetent != -1) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    edgeDetent = -1
+                                } else if (clamped >= 0.998f && edgeDetent != 1) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    edgeDetent = 1
+                                } else if (clamped in 0.03f..0.97f) {
+                                    edgeDetent = 0
+                                }
                                 overscroll = when {
                                     rawFrac < 0f -> rawFrac.coerceAtLeast(-0.18f)
                                     rawFrac > 1f -> (rawFrac - 1f).coerceAtMost(0.18f)
                                     else -> 0f
                                 }
-                                currentOnDrag(rawFrac.coerceIn(0f, 1f))
+                                currentOnDrag(clamped)
                                 pointer.consume()
                             }
                         }
                         overscroll = 0f
+                        edgeDetent = 0
                         currentOnDragEnd()
                     }
                 } else Modifier
@@ -3468,6 +3680,98 @@ private fun BitChordActionRow(
                     .size(iconSize)
                     .vibrantChrome(chrome),
             )
+        }
+    }
+}
+
+@Composable
+private fun BitChordDoubleTapBurstOverlay(
+    kind: CoverBurstKind?,
+    seq: Int,
+    likeIconStyle: BitChordLikeIcon,
+    modifier: Modifier = Modifier,
+) {
+    if (kind == null || seq <= 0) return
+    val scale = remember { Animatable(0.68f) }
+    val alpha = remember { Animatable(0f) }
+
+    LaunchedEffect(seq) {
+        scale.snapTo(0.68f)
+        alpha.snapTo(0f)
+        kotlinx.coroutines.coroutineScope {
+            val scaleJob = launch {
+                scale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+                )
+            }
+            val alphaJob = launch {
+                alpha.animateTo(1f, tween(durationMillis = 90, easing = FastOutSlowInEasing))
+                delay(220L)
+                alpha.animateTo(0f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
+            }
+            scaleJob.join()
+            alphaJob.join()
+        }
+    }
+
+    if (alpha.value <= 0.01f) return
+    Box(
+        modifier = modifier
+            .size(70.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                this.alpha = alpha.value
+            }
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.44f))
+            .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (kind) {
+            CoverBurstKind.PLAY -> Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(34.dp),
+            )
+            CoverBurstKind.PAUSE -> Icon(
+                imageVector = Icons.Rounded.Pause,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(32.dp),
+            )
+            CoverBurstKind.LIKED -> if (likeIconStyle == BitChordLikeIcon.STAR) {
+                Icon(
+                    imageVector = BitChordGlyphs.StarFilled,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.favorite),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+            CoverBurstKind.UNLIKED -> if (likeIconStyle == BitChordLikeIcon.STAR) {
+                Icon(
+                    imageVector = BitChordGlyphs.Star,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.favorite_border),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
         }
     }
 }

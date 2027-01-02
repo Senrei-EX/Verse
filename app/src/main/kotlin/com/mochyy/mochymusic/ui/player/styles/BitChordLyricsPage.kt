@@ -280,6 +280,7 @@ internal fun BitChordLyricsPage(
                                     start = LyricsHeaderArtX,
                                     top = LyricsHeaderArtTopFromStatusBar,
                                     end = 24.dp,
+                                    bottom = 10.dp,
                                 ),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +292,15 @@ internal fun BitChordLyricsPage(
                                         .size(LyricsHeaderArtSize)
                                         .pageCoverEnd(motion, smallCornerPx)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(LookTheme.placeholderFill(Color.White.copy(alpha = 0.08f))),
+                                        .background(LookTheme.placeholderFill(Color.White.copy(alpha = 0.08f)))
+                                        .clickable(enabled = open) {
+                                            if (pageControls.hidden) {
+                                                pageControls.hidden = false
+                                                pageControls.wake()
+                                            } else {
+                                                currentOnClose()
+                                            }
+                                        },
                                 )
                                 Spacer(Modifier.size(18.dp))
                                 Column(
@@ -383,6 +392,7 @@ internal fun BitChordLyricsPage(
                             },
                             onSwitchSource = onSwitchSource,
                             onCoverBackdrop = !pureBlackLyrics && backgroundStyle.takesSoftLight,
+                            headerCoverClickable = false,
                             controls = pageControls,
                             modifier = Modifier.fillMaxSize(),
                         )

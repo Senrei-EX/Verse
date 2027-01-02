@@ -28,6 +28,7 @@ import com.mochyy.mochymusic.constants.BitChordVibrantChromeKey
 import com.mochyy.mochymusic.constants.FastStartUpgradeKey
 import com.mochyy.mochymusic.constants.InfiniteQueueKey
 import com.mochyy.mochymusic.constants.OfflineModeKey
+import com.mochyy.mochymusic.constants.PerDeviceVolumeKey
 import com.mochyy.mochymusic.constants.PlayerStyleKey
 import com.mochyy.mochymusic.constants.RotateProvidersKey
 import com.mochyy.mochymusic.constants.VerseSmartQueueKey
@@ -52,6 +53,7 @@ object VerseSettingsBackup {
         InfiniteQueueKey,
         VerseSmartQueueKey,
         LocalMusicSourceEnabledKey,
+        PerDeviceVolumeKey,
     )
 
     private val stringKeys = listOf(

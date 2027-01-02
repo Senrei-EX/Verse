@@ -139,49 +139,9 @@ fun ChangelogScreen(
                         showingCached = true
                     }
                 } else {
-                    val changelogUrl = URL("https://github.com/realidkroo/Mochy-Music/releases/download/$tag/changelog.json")
-                    val connection = changelogUrl.openConnection() as HttpURLConnection
-                    connection.setRequestProperty("User-Agent", "Mochy-Changelog-App")
-                    connection.setRequestProperty("Accept", "application/json")
-
-                    if (connection.responseCode == 200) {
-                        val changelogJson = connection.inputStream.bufferedReader().use { it.readText() }
-                        val changelogData = JSONObject(changelogJson)
-
-                        val desc = changelogData.optString("description", null)
-                        val imageUrl = changelogData.optString("image", null)
-                        val warning = changelogData.optString("warning", null)
-                        val changelogArray = changelogData.optJSONArray("changelog")
-
-                        val sections = mutableListOf<ChangelogSection>()
-                        if (changelogArray != null) {
-                            for (i in 0 until changelogArray.length()) {
-                                val sectionObj = changelogArray.optJSONObject(i)
-                                if (sectionObj != null) {
-                                    val title = sectionObj.optString("title", "")
-                                    val itemsArray = sectionObj.optJSONArray("items")
-                                    val items = mutableListOf<String>()
-                                    if (itemsArray != null) {
-                                        for (j in 0 until itemsArray.length()) {
-                                            items.add(itemsArray.getString(j))
-                                        }
-                                    }
-                                    if (title.isNotBlank() || items.isNotEmpty()) {
-                                        sections.add(ChangelogSection(title, items))
-                                    }
-                                } else {
-
-                                    val item = changelogArray.optString(i, "")
-                                    if (item.isNotBlank()) {
-                                        if (sections.isEmpty() || sections[0].title.isNotBlank()) {
-                                            sections.add(0, ChangelogSection("", mutableListOf()))
-                                        }
-                                        (sections[0].items as MutableList<String>).add(item)
-                                    }
-                                }
-                            }
-                        }
-
+                    val fetched = fetchVerseReleaseChangelog(tag, context.getString(R.string.changelog))
+                    if (fetched != null) {
+                        val (sections, desc, imageUrl, warning) = fetched
                         saveChangelogToCache(context, tag, sections, imageUrl, desc, warning)
                         withContext(Dispatchers.Main) {
                             changelogSections = sections
@@ -193,7 +153,6 @@ fun ChangelogScreen(
                             showingCached = false
                         }
                     } else {
-                        Log.e("ChangelogScreen", "HTTP Error ${connection.responseCode} for $tag")
                         withContext(Dispatchers.Main) { hasError = true; isLoading = false }
                     }
                 }
@@ -212,10 +171,13 @@ fun ChangelogScreen(
         isFetchingOldReleases = true
         coroutineScope.launch(Dispatchers.IO) {
             try {
-                val releasesUrl = URL("https://api.github.com/repos/realidkroo/Mochy-Music/releases")
-                val connection = releasesUrl.openConnection() as HttpURLConnection
-                connection.setRequestProperty("User-Agent", "Mochy-Changelog-App")
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                val releasesUrl = URL("https://api.github.com/repos/Senrei-EX/Verse/releases?per_page=20")
+                val connection = (releasesUrl.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12_000
+                    readTimeout = 12_000
+                    setRequestProperty("User-Agent", "Verse-Android")
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                }
 
                 if (connection.responseCode == 200) {
                     val json = connection.inputStream.bufferedReader().use { it.readText() }
@@ -225,28 +187,17 @@ fun ChangelogScreen(
 
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
+                    if (obj.optBoolean("draft", false)) continue
                     val tagName = obj.getString("tag_name")
                     if (!tagName.startsWith("v", ignoreCase = true)) continue
 
-                    val name = obj.optString("name", tagName)
+                    val name = obj.optString("name", tagName).ifBlank { tagName }
                     val publishedAt = obj.getString("published_at")
                     val formattedDate = try {
                         ZonedDateTime.parse(publishedAt).format(outputFormatter)
                     } catch (e: Exception) { publishedAt }
 
-                    val assets = obj.getJSONArray("assets")
-                    var changelogUrl: String? = null
-                    for (j in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(j)
-                        if (asset.getString("name") == "changelog.json") {
-                            changelogUrl = asset.getString("browser_download_url")
-                            break
-                        }
-                    }
-
-                    if (changelogUrl != null) {
-                        list.add(ReleaseMetadata(tagName, name, formattedDate, null))
-                    }
+                    list.add(ReleaseMetadata(tagName, name, formattedDate, null))
                 }
                     withContext(Dispatchers.Main) {
                         val currentVersion = ReleaseMetadata(versionTag, versionTag, context.getString(R.string.current), null)
@@ -473,6 +424,120 @@ fun ChangelogScreen(
 }
 
 data class ChangelogSection(val title: String, val items: List<String>)
+
+private data class FetchedVerseChangelog(
+    val sections: List<ChangelogSection>,
+    val description: String?,
+    val image: String?,
+    val warning: String?,
+)
+
+private fun parseVerseMarkdownChangelog(markdown: String, fallbackTitle: String): List<ChangelogSection> {
+    val sections = mutableListOf<ChangelogSection>()
+    var currentTitle = ""
+    var currentItems = mutableListOf<String>()
+
+    fun flush() {
+        if (currentItems.isNotEmpty()) {
+            sections.add(ChangelogSection(currentTitle.ifBlank { fallbackTitle }, currentItems.toList()))
+            currentItems = mutableListOf()
+        }
+    }
+
+    markdown.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        if (line.isBlank() || line.startsWith("---") || line.startsWith("<!--")) return@forEach
+        if (line.startsWith("#")) {
+            val heading = line.trimStart('#').trim()
+            if (heading.isNotBlank()) {
+                flush()
+                currentTitle = heading
+            }
+            return@forEach
+        }
+        val cleaned = line
+            .removePrefix("- ")
+            .removePrefix("* ")
+            .removePrefix("• ")
+            .trim()
+        if (cleaned.isNotBlank()) currentItems.add(cleaned)
+    }
+    flush()
+    return sections
+}
+
+private fun fetchVerseReleaseChangelog(tag: String, fallbackTitle: String): FetchedVerseChangelog? {
+    val candidates = listOf(tag, if (tag.startsWith("v", ignoreCase = true)) tag.drop(1) else "v$tag").distinct()
+    for (candidate in candidates) {
+        val conn = (URL("https://api.github.com/repos/Senrei-EX/Verse/releases/tags/$candidate").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000
+            readTimeout = 12_000
+            setRequestProperty("User-Agent", "Verse-Android")
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
+        try {
+            if (conn.responseCode == 200) {
+                val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                val body = obj.optString("body").orEmpty()
+                val title = obj.optString("name").takeIf { it.isNotBlank() }
+                val sections = parseVerseMarkdownChangelog(body, fallbackTitle)
+                if (sections.isNotEmpty() || !title.isNullOrBlank()) {
+                    return FetchedVerseChangelog(sections, title, null, null)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("ChangelogScreen", "Error reading release tag $candidate: ${e.message}")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    // Fallback: optional changelog.json asset if present
+    val jsonConn = (URL("https://github.com/Senrei-EX/Verse/releases/download/$tag/changelog.json").openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 10_000
+        setRequestProperty("User-Agent", "Verse-Android")
+        setRequestProperty("Accept", "application/json")
+    }
+    try {
+        if (jsonConn.responseCode == 200) {
+            val changelogData = JSONObject(jsonConn.inputStream.bufferedReader().use { it.readText() })
+            val desc = changelogData.optString("description", null)
+            val imageUrl = changelogData.optString("image", null)
+            val warning = changelogData.optString("warning", null)
+            val changelogArray = changelogData.optJSONArray("changelog")
+            val sections = mutableListOf<ChangelogSection>()
+            if (changelogArray != null) {
+                for (i in 0 until changelogArray.length()) {
+                    val sectionObj = changelogArray.optJSONObject(i)
+                    if (sectionObj != null) {
+                        val title = sectionObj.optString("title", "")
+                        val itemsArray = sectionObj.optJSONArray("items")
+                        val items = mutableListOf<String>()
+                        if (itemsArray != null) {
+                            for (j in 0 until itemsArray.length()) items.add(itemsArray.getString(j))
+                        }
+                        if (title.isNotBlank() || items.isNotEmpty()) sections.add(ChangelogSection(title, items))
+                    } else {
+                        val item = changelogArray.optString(i, "")
+                        if (item.isNotBlank()) {
+                            if (sections.isEmpty() || sections[0].title.isNotBlank()) {
+                                sections.add(0, ChangelogSection("", mutableListOf()))
+                            }
+                            (sections[0].items as MutableList<String>).add(item)
+                        }
+                    }
+                }
+            }
+            return FetchedVerseChangelog(sections, desc, imageUrl, warning)
+        }
+    } catch (e: Exception) {
+        Log.e("ChangelogScreen", "Error fetching changelog.json for $tag: ${e.message}")
+    } finally {
+        jsonConn.disconnect()
+    }
+    return null
+}
 data class ReleaseMetadata(val tagName: String, val name: String, val date: String, val imageUrl: String?)
 data class CachedChangelogData(val sections: List<ChangelogSection>, val image: String?, val description: String?, val warning: String?)
 

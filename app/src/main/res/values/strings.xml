@@ -518,4 +518,6 @@
     <string name="mixit_clear_all_confirm">Tap again to reset all %1$d custom transitions</string>
     <string name="mixit_need_two_songs">Add at least 2 songs to customize transitions</string>
     <string name="settings_section_streaming">Streaming Link Resolver</string>
+    <string name="verse_per_device_volume">Remember volume per device</string>
+    <string name="verse_per_device_volume_desc">Automatically save and restore media volume for phone speaker, Bluetooth, and wired or USB outputs</string>
 </resources>

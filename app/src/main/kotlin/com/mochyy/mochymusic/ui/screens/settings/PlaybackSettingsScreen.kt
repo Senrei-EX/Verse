@@ -39,6 +39,7 @@ import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.DontSkipOnFailureKey
 import com.mochyy.mochymusic.constants.MixWithOtherAppsKey
 import com.mochyy.mochymusic.constants.PauseOnMute
+import com.mochyy.mochymusic.constants.PerDeviceVolumeKey
 import com.mochyy.mochymusic.constants.PreloadModulesKey
 import com.mochyy.mochymusic.constants.PreloadAheadKey
 import com.mochyy.mochymusic.constants.PreloadSecondsKey
@@ -158,6 +159,7 @@ private fun listeningItems(): List<SettingsItem> {
     val (stopOnTaskRemoved, onStopOnTaskRemoved) = rememberPreference(StopPlaybackOnTaskRemovedKey, defaultValue = false)
     val (mixWithOtherApps, onMixWithOtherAppsChange) = rememberPreference(MixWithOtherAppsKey, defaultValue = false)
     val (resumeOnBluetooth, onResumeOnBluetoothChange) = rememberPreference(ResumeOnBluetoothConnectKey, defaultValue = false)
+    val (perDeviceVolume, onPerDeviceVolumeChange) = rememberPreference(PerDeviceVolumeKey, defaultValue = false)
     val (pauseOnMute, onPauseOnMuteChange) = rememberPreference(PauseOnMute, defaultValue = false)
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(PersistentQueueKey, defaultValue = true)
     val (persistentShuffle, onPersistentShuffleChange) = rememberPreference(PersistentShuffleAcrossQueuesKey, defaultValue = true)
@@ -199,6 +201,14 @@ private fun listeningItems(): List<SettingsItem> {
             icon = painterResource(R.drawable.bluetooth),
             checked = resumeOnBluetooth,
             onCheckedChange = onResumeOnBluetoothChange,
+        ),
+        switchItem(
+            key = "Remember volume per device",
+            title = stringResource(R.string.verse_per_device_volume),
+            description = stringResource(R.string.verse_per_device_volume_desc),
+            icon = painterResource(R.drawable.volume_up),
+            checked = perDeviceVolume,
+            onCheckedChange = onPerDeviceVolumeChange,
         ),
         switchItem(
             key = "Pause when muted",

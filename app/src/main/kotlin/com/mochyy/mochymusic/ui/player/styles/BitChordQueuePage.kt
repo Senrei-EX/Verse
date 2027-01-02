@@ -251,6 +251,7 @@ internal fun BitChordQueuePage(
                                     start = LyricsHeaderArtX,
                                     top = LyricsHeaderArtTopFromStatusBar,
                                     end = 136.dp,
+                                    bottom = 10.dp,
                                 ),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +263,15 @@ internal fun BitChordQueuePage(
                                         .size(LyricsHeaderArtSize)
                                         .pageCoverEnd(motion, smallCornerPx)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(LookTheme.placeholderFill(Color.White.copy(alpha = 0.08f))),
+                                        .background(LookTheme.placeholderFill(Color.White.copy(alpha = 0.08f)))
+                                        .clickable(enabled = open) {
+                                            if (pageControls.hidden) {
+                                                pageControls.hidden = false
+                                                pageControls.wake()
+                                            } else {
+                                                currentOnClose()
+                                            }
+                                        },
                                 )
                                 Spacer(Modifier.size(18.dp))
                                 Column(
@@ -353,6 +362,7 @@ internal fun BitChordQueuePage(
                             onImmersiveChange = { hidden ->
                                 pageControls.hidden = hidden && !overlayControls.isExpandMenuOpen()
                             },
+                            headerCoverClickable = false,
                             controls = pageControls,
                             modifier = Modifier.fillMaxSize(),
                         )

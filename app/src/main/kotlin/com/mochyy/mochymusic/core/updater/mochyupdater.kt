@@ -319,7 +319,7 @@ fun UpdateScreen(navController: NavHostController) {
                                                 }
                                             }
                                         } else {
-                                            val urlToDownload = currentStatus.apkUrl ?: "https://github.com/realidkroo/Mochy-Music/releases/download/${currentStatus.version}/mochy.apk"
+                                            val urlToDownload = currentStatus.apkUrl ?: "$VerseGithubRepoUrl/releases"
                                             val downloadRequest = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
                                                 .setInputData(workDataOf("apk_url" to urlToDownload, "version" to currentStatus.version, "file_size" to currentStatus.size))
                                                 .addTag("update_download")
@@ -641,8 +641,17 @@ suspend fun checkForUpdate(
 ) {
     withContext(Dispatchers.IO) {
         try {
-            val url = URL("https://api.github.com/repos/realidkroo/Mochy-Music/releases")
-            val json = url.openStream().bufferedReader().use { it.readText() }
+            val connection = (URL("https://api.github.com/repos/$VerseGithubOwner/$VerseGithubRepo/releases").openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 12_000
+                readTimeout = 12_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "Verse-Android")
+            }
+            val json = try {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                connection.disconnect()
+            }
             val releases = JSONArray(json)
 
             val currentVersion = BuildConfig.VERSION_NAME
@@ -653,7 +662,7 @@ suspend fun checkForUpdate(
 
             if (betaEnabled) {
                 try {
-                    val nightlyUrl = URL("https://api.github.com/repos/realidkroo/Mochy-Music/actions/workflows/nightly.yml/runs?status=success&per_page=1")
+                    val nightlyUrl = URL("https://api.github.com/repos/$VerseGithubOwner/$VerseGithubRepo/actions/workflows/nightly.yml/runs?status=success&per_page=1")
                     val nightlyJson = nightlyUrl.openStream().bufferedReader().use { it.readText() }
                     val nightlyData = JSONObject(nightlyJson)
                     val runs = nightlyData.optJSONArray("workflow_runs")
@@ -705,7 +714,7 @@ suspend fun checkForUpdate(
                 changelogList.add(ChangelogSection(context.getString(R.string.changelog), listOf(subjectLine)))
 
                 val formattedReleaseDate = formatGitHubDate(runUpdatedAt)
-                val apkDownloadUrl = "https://nightly.link/realidkroo/Mochy-Music/workflows/nightly.yml/main/mochy-gms-nightly.zip"
+                val apkDownloadUrl = "https://nightly.link/$VerseGithubOwner/$VerseGithubRepo/workflows/nightly.yml/main/Verse-arm64.zip"
 
                 withContext(Dispatchers.Main) {
                     onSuccess(
@@ -774,7 +783,7 @@ suspend fun checkForUpdate(
                     var imageUrl: String? = null
                     try {
                         val changelogUrl =
-                            URL("https://github.com/realidkroo/Mochy-Music/releases/download/$tagWithPrefix/changelog.json")
+                            URL("$VerseGithubRepoUrl/releases/download/$tagWithPrefix/changelog.json")
                         val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
                         val changelogData = JSONObject(changelogJson)
 
@@ -793,10 +802,8 @@ suspend fun checkForUpdate(
                             changelogList.add(ChangelogSection(title, itemsList))
                         }
                     } catch (e: Exception) {
-
                         val body = targetRelease.optString("body", context.getString(R.string.no_changelog_available))
-                        val fallbackItems = body.split("\n").filter { it.isNotBlank() }
-                        changelogList.add(ChangelogSection(context.getString(R.string.changelog), fallbackItems))
+                        changelogList.addAll(parseMarkdownChangelogSections(body, context.getString(R.string.changelog)))
                     }
 
                     val publishedAt = targetRelease.getString("published_at")
@@ -805,15 +812,38 @@ suspend fun checkForUpdate(
 
                     var apkSizeInMB = ""
                     var apkDownloadUrl = ""
+                    var fallbackSizeInMB = ""
+                    var fallbackDownloadUrl = ""
+                    var fastSizeInMB = ""
+                    var fastDownloadUrl = ""
                     for (j in 0 until assets.length()) {
                         val asset = assets.getJSONObject(j)
                         val assetName = asset.getString("name")
-                        if (assetName == "mochy.apk") {
-                            val apkSizeInBytes = asset.getLong("size")
-                            apkSizeInMB = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
-                            apkDownloadUrl = asset.getString("browser_download_url")
-                            break
+                        if (!assetName.endsWith(".apk", ignoreCase = true)) continue
+                        val apkSizeInBytes = asset.getLong("size")
+                        val sizeStr = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
+                        val dlUrl = asset.getString("browser_download_url")
+                        when {
+                            assetName.contains("-fast.apk", ignoreCase = true) -> {
+                                if (fastDownloadUrl.isEmpty()) {
+                                    fastSizeInMB = sizeStr
+                                    fastDownloadUrl = dlUrl
+                                }
+                            }
+                            assetName.contains("arm64", ignoreCase = true) -> {
+                                apkSizeInMB = sizeStr
+                                apkDownloadUrl = dlUrl
+                                break
+                            }
+                            fallbackDownloadUrl.isEmpty() -> {
+                                fallbackSizeInMB = sizeStr
+                                fallbackDownloadUrl = dlUrl
+                            }
                         }
+                    }
+                    if (apkDownloadUrl.isEmpty()) {
+                        apkDownloadUrl = fallbackDownloadUrl.ifEmpty { fastDownloadUrl }
+                        apkSizeInMB = if (fallbackDownloadUrl.isNotEmpty()) fallbackSizeInMB else fastSizeInMB
                     }
 
                     if (apkDownloadUrl.isNotEmpty()) {
@@ -834,6 +864,40 @@ suspend fun checkForUpdate(
         }
     }
 }
+internal fun parseMarkdownChangelogSections(markdown: String, fallbackTitle: String): List<ChangelogSection> {
+    val sections = mutableListOf<ChangelogSection>()
+    var currentTitle = ""
+    var currentItems = mutableListOf<String>()
+
+    fun flush() {
+        if (currentItems.isNotEmpty()) {
+            sections.add(ChangelogSection(currentTitle.ifBlank { fallbackTitle }, currentItems.toList()))
+            currentItems = mutableListOf()
+        }
+    }
+
+    markdown.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        if (line.isBlank() || line.startsWith("---") || line.startsWith("<!--")) return@forEach
+        if (line.startsWith("#")) {
+            val heading = line.trimStart('#').trim()
+            if (heading.isNotBlank()) {
+                flush()
+                currentTitle = heading
+            }
+            return@forEach
+        }
+        val cleaned = line
+            .removePrefix("- ")
+            .removePrefix("* ")
+            .removePrefix("• ")
+            .trim()
+        if (cleaned.isNotBlank()) currentItems.add(cleaned)
+    }
+    flush()
+    return sections
+}
+
 fun String.extractUrls(): List<Pair<IntRange, String>> {
     val urlPattern = Pattern.compile(
         "(?:^|[\\s])((https?://|www\\.|pic\\.)[\\w-]+(\\.[\\w-]+)+([/?].*)?)"

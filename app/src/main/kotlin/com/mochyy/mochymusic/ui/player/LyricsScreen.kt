@@ -219,6 +219,9 @@ fun LyricsScreen(
     // off where the lyrics sit in a panel beside the cover, with no header of their own (the landscape flagship)
     showHeader: Boolean = true,
 
+    // false when the host page draws its own mini-cover click target inside the drag header (avoids intercepting vertical drag)
+    headerCoverClickable: Boolean = true,
+
     // the page sits right on a cover-coloured background, so resting lines can soft-light onto it
     onCoverBackdrop: Boolean = false,
 
@@ -591,8 +594,10 @@ fun LyricsScreen(
                 modifier = Modifier
                     .size(LyricsHeaderArtSize)
                     .clip(RoundedCornerShape(10.dp))
-
-                    .clickable { if (immersive) immersive = false else onClose() }
+                    .then(
+                        if (headerCoverClickable) Modifier.clickable { if (immersive) immersive = false else onClose() }
+                        else Modifier
+                    )
             )
 
             Spacer(modifier = Modifier.weight(1f))

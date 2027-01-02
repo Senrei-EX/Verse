@@ -2,6 +2,23 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.2.0] — Animus
+
+### In-App Updates, Changelog & Commits
+- **Connected to `Senrei-EX/Verse`**: pointed the in-app updater, release changelog viewer, and commit history directly to `Senrei-EX/Verse`, with verified HTTPS GitHub release checks, `arm64` APK matching (preferring regular releases over `-fast` builds), markdown release-notes parsing, and 1-tap verified APK installs via `REQUEST_INSTALL_PACKAGES`. Upstream credits remain preserved in About and Developer Space.
+
+### Audio Output & Live Bluetooth Codec
+- **Instant output route updates**: added `AudioDeviceCallback` and A2DP/headset broadcast listeners (with delayed handshake refresh for Android 13+ / One UI routing) so connecting or disconnecting TWS, wired, or USB audio devices updates the Verse Signature output caption immediately without restarting the app.
+- **Live Bluetooth codec reporting**: displays the active Bluetooth codec (`SSC`, `LDAC`, `aptX`, `LC3`) and sample rate in the Verse Signature output caption when available, and USB DAC mixer sample rate when active. Gracefully falls back when `BLUETOOTH_CONNECT` permission is not granted.
+- **Remember volume per device** *(optional)*: added a toggle in **Settings → Playback** to save and safely restore media volume separately for phone speaker, Bluetooth devices, wired headsets, and USB DACs (included in Verse settings backup).
+
+### Player Gestures & 120Hz Tactile Polish
+- **Fixed Lyrics & Queue header mini-cover drag**: moved mini-cover click handling inside the header drag container across Fullscreen Lyrics and Queue so dragging down from the mini cover returns smoothly to the player just like dragging from the song title, while preserving 1-tap cover return.
+- **Double-tap visual feedback & slider edge haptics**: added subtle monochrome spring feedback over the cover on double-tap play/pause (and fallback like), plus crisp haptic detents when the scrubber or volume slider hits `0%` or `100%`.
+
+### Local `/Music` Offline Mapping Fix
+- **Accurate mapping counts & reconciliation**: switched `LocalMusicSourceIndex` Room updates to suspending `database.withTransaction` to fix the *"Mapped 0 songs"* toast after linking `/Music` tracks to Offline, and added automatic reconciliation on index refresh so previously mapped tracks appear accurately in `Unmap All` and status counts.
+
 ## [v2.1.1] — Animus
 
 ### Local `/Music` Source Accuracy & Multilingual Fixes

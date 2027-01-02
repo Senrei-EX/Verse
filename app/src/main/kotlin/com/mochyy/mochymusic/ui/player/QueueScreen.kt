@@ -120,6 +120,8 @@ fun QueueScreen(
     onImmersiveChange: (Boolean) -> Unit = {},
     // off where the queue sits in a pane with no cover above it (the full video mode)
     showHeader: Boolean = true,
+    // false when the host page draws its own mini-cover click target inside the drag header (avoids intercepting vertical drag)
+    headerCoverClickable: Boolean = true,
     // off where the page already shows the song above the list
     showPlaying: Boolean = true,
     // a module's page with controls of its own, like the lyrics take them
@@ -291,7 +293,10 @@ fun QueueScreen(
                     .size(LyricsHeaderArtSize)
                     .clip(RoundedCornerShape(10.dp))
                     // With the controls hidden, the first tap brings them back; the next closes.
-                    .clickable { if (immersive) immersive = false else onClose() },
+                    .then(
+                        if (headerCoverClickable) Modifier.clickable { if (immersive) immersive = false else onClose() }
+                        else Modifier
+                    ),
             )
             Spacer(modifier = Modifier.weight(1f))
             PressScaleActionButton(

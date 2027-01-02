@@ -329,6 +329,24 @@ class LocalMusicSourceIndex @Inject constructor(
                 if (changed || tracks.size != cachedByKey.size || !indexFile.exists()) {
                     saveIndex(tracks)
                 }
+                // Reconcile mappedIds with Room so songs mapped before the withTransaction fix are recovered automatically
+                runCatching {
+                    val indexedUris = tracks.mapTo(HashSet(tracks.size * 2 + 1)) { it.uri }
+                    val dbSongs = database.allSongs().first()
+                    val activeLocalMapped = dbSongs
+                        .filter { !it.id.startsWith("LOCAL_") && it.song.isLocal && it.song.isDownloaded && it.song.localUri in indexedUris }
+                        .mapTo(HashSet()) { it.id }
+                    val stillLinked = dbSongs
+                        .filter { it.song.isLocal && it.song.isDownloaded }
+                        .mapTo(HashSet()) { it.id }
+                    synchronized(stateLock) {
+                        val reconciled = (mappedIds.intersect(stillLinked)) + activeLocalMapped
+                        if (reconciled != mappedIds) {
+                            mappedIds = reconciled
+                            saveStringSet(mappedFile, mappedIds)
+                        }
+                    }
+                }
                 emitStatus(scanning = false)
                 tracks.size
             } catch (e: Exception) {
@@ -458,7 +476,7 @@ class LocalMusicSourceIndex @Inject constructor(
         val folders = LocalFolderPaths.resolve(context, candidates.map { it.track.uri })
         val now = LocalDateTime.now()
         val addedIds = HashSet<String>(candidates.size)
-        database.transaction {
+        database.withTransaction {
             candidates.forEach { (song, track) ->
                 val resolvedFolder = folders[track.uri]?.takeIf { it.isNotBlank() }
                     ?: if (track.relativePath.isNotBlank()) "primary:${track.relativePath.trimEnd('/')}" else ""
@@ -509,7 +527,7 @@ class LocalMusicSourceIndex @Inject constructor(
         }
         if (wasMapped) {
             database.song(songId).first()?.let { song ->
-                database.query {
+                database.withTransaction {
                     update(
                         song.song.copy(
                             isLocal = false,
@@ -531,7 +549,7 @@ class LocalMusicSourceIndex @Inject constructor(
         val ids = synchronized(stateLock) { mappedIds.toList() }
         if (ids.isEmpty()) return@withContext 0
         val songs = database.getSongsByIds(ids)
-        database.transaction {
+        database.withTransaction {
             songs.forEach { song ->
                 update(
                     song.song.copy(

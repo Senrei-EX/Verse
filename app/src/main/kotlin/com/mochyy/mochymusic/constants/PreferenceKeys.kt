@@ -900,6 +900,7 @@ val BitChordDoubleTapActionKey = stringPreferencesKey("bitchordDoubleTapAction")
 enum class BitChordHandleStyle { COMPACT, HIDDEN, CLASSIC }
 val BitChordHandleStyleKey = stringPreferencesKey("bitchordHandleStyle")
 val VerseSmartQueueKey = booleanPreferencesKey("verseSmartQueue")
+val PerDeviceVolumeKey = booleanPreferencesKey("perDeviceVolume")
 
 // lock screen players picked from the lock screen side of the selector pill; OFF keeps the phone's own lock screen
 enum class LockScreenStyle(@StringRes val displayNameRes: Int, @StringRes val selectorNameRes: Int) {
