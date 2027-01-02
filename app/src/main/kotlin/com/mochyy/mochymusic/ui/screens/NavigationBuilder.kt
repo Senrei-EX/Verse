@@ -134,14 +134,13 @@ private fun String?.opensFromCover(): Boolean = this != null && CoverRoutes.any 
 private val CoverFallbackCloseEasing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 0f, 0f, 1f)
 
 private fun coverFallbackEnter(): EnterTransition =
-    scaleIn(HomeRecedeSpring, initialScale = 0.72f, transformOrigin = TransformOrigin(0.5f, 0.22f))
+    scaleIn(HomeRecedeSpring, initialScale = 0.94f) + fadeIn(MotionGroup.PAGES.tween(220))
 
 private fun coverFallbackPopExit(): ExitTransition =
     scaleOut(
-        animationSpec = MotionGroup.PAGES.tween(340, easing = CoverFallbackCloseEasing),
-        targetScale = 0f,
-        transformOrigin = TransformOrigin(0.5f, 0.22f),
-    )
+        animationSpec = MotionGroup.PAGES.tween(260, easing = CoverFallbackCloseEasing),
+        targetScale = 0.94f,
+    ) + fadeOut(MotionGroup.PAGES.tween(220))
 
 // home moves on the card's clocks, the open spring going out and the close ease coming back, the tiny threshold keeps the spring from snapping the last 1% of the scale at the end
 private val HomeRecedeSpring by curved(MotionGroup.PAGES) {
@@ -330,13 +329,13 @@ private fun NavGraphBuilder.settingsGridComposable(
 private fun libraryReturnFrom(
     entryId: String,
     route: String?,
-): androidx.compose.animation.EnterTransition =
+): androidx.compose.animation.EnterTransition? =
     if (route.opensFromCover()) {
         CoverRecedeDimRegistry.mark(entryId)
         scaleIn(PageCloseTween, initialScale = 0.92f)
     } else {
         CoverRecedeDimRegistry.clear(entryId)
-        fadeIn(MotionGroup.PAGES.tween(150))
+        null
     }
 
 // keep page content in one slot while the background blurs and dims on the same clock as its scale
@@ -382,8 +381,8 @@ private fun NavGraphBuilder.composable(
     arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
     enterTransition: NavEnter? = null,
     exitTransition: NavExit? = null,
-    popEnterTransition: NavEnter? = enterTransition,
-    popExitTransition: NavExit? = exitTransition,
+    popEnterTransition: NavEnter? = null,
+    popExitTransition: NavExit? = null,
     content: @Composable androidx.compose.animation.AnimatedContentScope.(androidx.navigation.NavBackStackEntry) -> Unit,
 ) = navigationComposable(
     route = route,
@@ -398,6 +397,9 @@ private fun NavGraphBuilder.composable(
     // a module's page can stand in for any page here, every route at once (ModuleTakeover)
     content = { entry ->
         val scope = this
+        com.mochyy.mochymusic.ui.utils.HighRefreshWhile {
+            scope.transition.currentState != scope.transition.targetState
+        }
         com.mochyy.mochymusic.ui.component.PageBackScope(carried = route.opensFromCover()) {
             com.mochyy.mochymusic.ui.theme.DetailAccentHost(entry, scope) {
                 // a module's page standing in here skips the route's own content, so it gets the page's animation scope from here and its covers can grow into pages
@@ -436,7 +438,7 @@ fun NavGraphBuilder.navigationBuilder(
                 scaleIn(PageCloseTween, initialScale = 0.92f)
             } else {
                 CoverRecedeDimRegistry.clear(targetState.id)
-                fadeIn(MotionGroup.PAGES.tween(150))
+                null
             }
         },
     ) {
@@ -989,9 +991,6 @@ fun NavGraphBuilder.navigationBuilder(
                 else -> fadeIn(MotionGroup.PAGES.tween(250)) + slideInHorizontally { -it / 2 }
             }
         },
-        popExitTransition = {
-            fadeOut(MotionGroup.PAGES.tween(200))
-        },
     ) {
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
             OnlineSearchResult(navController)
@@ -1007,8 +1006,8 @@ fun NavGraphBuilder.navigationBuilder(
         ),
 
         enterTransition = CoverEnter,
-        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) ?: fadeOut(MotionGroup.PAGES.tween(200)) },
-        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) ?: fadeIn(MotionGroup.PAGES.tween(300)) },
+        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) },
+        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) },
 
         popExitTransition = CoverPopExit,
     ) {
@@ -1089,8 +1088,8 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
         enterTransition = CoverEnter,
-        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) ?: fadeOut(MotionGroup.PAGES.tween(200)) },
-        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) ?: fadeIn(MotionGroup.PAGES.tween(300)) },
+        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) },
+        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) },
 
         popExitTransition = CoverPopExit,
     ) {
@@ -1111,8 +1110,8 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
         enterTransition = CoverEnter,
-        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) ?: fadeOut(MotionGroup.PAGES.tween(200)) },
-        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) ?: fadeIn(MotionGroup.PAGES.tween(300)) },
+        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) },
+        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) },
 
         popExitTransition = CoverPopExit,
     ) {
@@ -1129,8 +1128,8 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
         enterTransition = CoverEnter,
-        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) ?: fadeOut(MotionGroup.PAGES.tween(200)) },
-        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) ?: fadeIn(MotionGroup.PAGES.tween(300)) },
+        exitTransition = { libraryExitTo(initialState.id, targetState.destination.route) },
+        popEnterTransition = { coverReturnFrom(targetState.id, initialState.destination.route) },
 
         popExitTransition = CoverPopExit,
     ) {

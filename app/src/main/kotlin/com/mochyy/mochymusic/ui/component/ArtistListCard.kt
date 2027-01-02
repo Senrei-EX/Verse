@@ -3,7 +3,6 @@
 package com.mochyy.mochymusic.ui.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,10 +45,9 @@ import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.theme.squarable
 import com.mochyy.mochymusic.ui.utils.resize
 
-private val ArtistCardOuterShape by squarable { RoundedCornerShape(22.dp) }
-private val ArtistCardTileShape by squarable { RoundedCornerShape(14.dp) }
-private val ArtistCardFallbackShape by squarable { RoundedCornerShape(10.dp) }
-private val ArtistCardPillShape by squarable { RoundedCornerShape(12.dp) }
+private val ArtistCardOuterShape by squarable { RoundedCornerShape(20.dp) }
+private val ArtistCardItemClipShape by squarable { RoundedCornerShape(14.dp) }
+private val ArtistCardFallbackShape by squarable { RoundedCornerShape(14.dp) }
 
 @Composable
 fun ArtistListCard(
@@ -75,12 +73,10 @@ fun ArtistListCard(
 
     Column(
         modifier = modifier
-            .width(286.dp)
+            .width(272.dp)
             .wrapContentHeight()
             .clip(ArtistCardOuterShape)
-            .coverTintBackground(tintCovers, seed = group.artistName)
-            .border(0.75.dp, Color.White.copy(alpha = 0.11f), ArtistCardOuterShape)
-            .padding(bottom = 14.dp),
+            .coverTintBackground(tintCovers, seed = group.artistName),
     ) {
         // Seed artist header -> navigates to artist/{id}/similar
         Row(
@@ -88,14 +84,13 @@ fun ArtistListCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
-                    .background(placeholderColor)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                    .background(placeholderColor),
             ) {
                 if (group.artistThumbnailUrl != null) {
                     AsyncImage(
@@ -114,12 +109,12 @@ fun ArtistListCard(
                     text = stringResource(R.string.pc_hero_similar_to),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.56f),
+                    color = Color.White.copy(alpha = 0.58f),
                     maxLines = 1,
                 )
                 Text(
                     text = group.artistName,
-                    fontSize = 17.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.4).sp,
                     color = Color.White,
@@ -131,31 +126,21 @@ fun ArtistListCard(
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.52f),
-                modifier = Modifier.size(18.dp),
+                tint = Color.White.copy(alpha = 0.42f),
+                modifier = Modifier.size(16.dp),
             )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(0.5.dp)
-                .background(Color.White.copy(alpha = 0.08f)),
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Balanced 2x2 grid of similar artists (or fallback items)
+        // Borderless 2x2 grid of similar artists directly on the card tint
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 22.dp),
         ) {
             rows.forEach { rowItems ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     rowItems.forEach { item ->
@@ -165,18 +150,15 @@ fun ArtistListCard(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(ArtistCardTileShape)
-                                .background(Color.White.copy(alpha = 0.04f))
-                                .border(0.75.dp, Color.White.copy(alpha = 0.07f), ArtistCardTileShape)
+                                .clip(ArtistCardItemClipShape)
                                 .clickable { onItemClick(item) }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                                .padding(vertical = 2.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(76.dp)
                                     .clip(avatarShape)
-                                    .background(placeholderColor)
-                                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), avatarShape),
+                                    .background(placeholderColor),
                             ) {
                                 val url = item.thumbnail
                                 if (url != null) {
@@ -211,24 +193,18 @@ fun ArtistListCard(
         }
 
         if (playlistCount > 0) {
-            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(ArtistCardPillShape)
-                    .background(Color.White.copy(alpha = 0.055f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), ArtistCardPillShape)
                     .clickable(onClick = onClick)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(start = 20.dp, end = 18.dp, top = 14.dp, bottom = 16.dp),
             ) {
                 Text(
                     text = pluralStringResource(R.plurals.home_featured_in_playlists, playlistCount, playlistCount),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.58f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -236,10 +212,12 @@ fun ArtistListCard(
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron_right),
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.56f),
+                    tint = Color.White.copy(alpha = 0.42f),
                     modifier = Modifier.size(14.dp),
                 )
             }
+        } else {
+            Spacer(modifier = Modifier.height(18.dp))
         }
     }
 }

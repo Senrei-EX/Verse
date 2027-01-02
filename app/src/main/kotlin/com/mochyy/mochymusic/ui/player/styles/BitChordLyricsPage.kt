@@ -241,6 +241,7 @@ internal fun BitChordLyricsPage(
                                                 scope = pageScope,
                                                 commitOpen = !shouldClose,
                                                 canFly = { pages.big != null },
+                                                initialVelocity = if (cancelled) 0f else (-velocityY / scrubDistancePx),
                                             ) { stayedOpen ->
                                                 if (!stayedOpen) currentOnClose()
                                             }

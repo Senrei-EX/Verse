@@ -442,10 +442,10 @@ fun ArtistScreen(
                             if (personalSummary.plays > 0) {
                                 val playLabel = if (personalSummary.plays == 1) "1 play" else "${personalSummary.plays} plays"
                                 val durationText = formatListeningDuration(personalSummary.timeListenedMs)
-                                Spacer(Modifier.height(14.dp))
+                                Spacer(Modifier.height(6.dp))
                                 PersonalListeningStrip(
-                                    title = "Your listening",
-                                    subtitle = listOfNotNull(playLabel, durationText.ifBlank { null }).joinToString(" · "),
+                                    title = playLabel,
+                                    subtitle = durationText,
                                 )
                             }
                         }

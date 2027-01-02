@@ -75,6 +75,9 @@ internal class PlayerPages {
     /** how far the cover is on its way into a page, 0 when it never left */
     fun flown(): Float = motions.values.maxOfOrNull { if (it.flies) it.shown.value else 0f }?.coerceIn(0f, 1f) ?: 0f
 
+    /** true while any lyrics/queue page transition or drag is running */
+    fun isActive(): Boolean = motions.values.any { it.isDragging || it.isFlying || it.shown.isRunning || it.content.isRunning }
+
     /** the player's own cover is out while a page has it in the air */
     fun hidesCover(): Boolean = motions.values.any { it.hidesBigCover }
 }
@@ -124,8 +127,10 @@ internal class PageMotions {
         scope: CoroutineScope,
         commitOpen: Boolean,
         canFly: () -> Boolean,
+        initialVelocity: Float = 0f,
         onCommitState: (Boolean) -> Unit,
     ) {
+        val v = initialVelocity.coerceIn(-12f, 12f)
         isDragging = false
         onCommitState(commitOpen)
         scope.launch {
@@ -134,7 +139,7 @@ internal class PageMotions {
                 coroutineScope {
                     launch {
                         try {
-                            shown.animateTo(1f, Lands)
+                            shown.animateTo(1f, Lands, initialVelocity = v)
                         } finally {
                             if (isOpen && shown.value >= 0.999f) {
                                 flies = false
@@ -150,7 +155,7 @@ internal class PageMotions {
                     launch { content.animateTo(0f, Sinks) }
                     launch {
                         try {
-                            shown.animateTo(0f, Returns)
+                            shown.animateTo(0f, Returns, initialVelocity = v)
                         } finally {
                             if (!isOpen && shown.value < 0.001f) {
                                 flies = false
@@ -166,8 +171,8 @@ internal class PageMotions {
     suspend fun open(other: PageMotions?, isOnTop: Boolean, canFly: () -> Boolean) = coroutineScope {
         val fromDrag = shown.value > 0.001f
         swaps = !fromDrag && other != null && other.shown.value > 0.5f && shown.value < 0.5f
-        // the page is laid out and drawn once before it moves, its first frame is the heavy one
-        if (!fromDrag) repeat(2) { withFrameNanos { } }
+        // warm one frame before moving so the cover flight starts crisply on 120Hz displays
+        if (!fromDrag) withFrameNanos { }
         flies = !swaps && canFly()
         // under the other page it's simply there, and that one fades away over it
         if (swaps && !isOnTop) {
@@ -358,9 +363,9 @@ private fun SkinBlock.holdsCover(): Boolean = when (this) {
 }
 
 private const val WholeBy = 0.45f
-private const val ContentLag = 50L
-private val Lands = spring<Float>(dampingRatio = 0.98f, stiffness = 360f, visibilityThreshold = 0.0008f)
-private val Returns = spring<Float>(dampingRatio = 0.96f, stiffness = 320f, visibilityThreshold = 0.005f)
-private val Rises = spring<Float>(dampingRatio = 0.86f, stiffness = 210f, visibilityThreshold = 0.0005f)
+private const val ContentLag = 20L
+private val Lands = spring<Float>(dampingRatio = 0.98f, stiffness = 420f, visibilityThreshold = 0.0008f)
+private val Returns = spring<Float>(dampingRatio = 0.96f, stiffness = 380f, visibilityThreshold = 0.005f)
+private val Rises = spring<Float>(dampingRatio = 0.86f, stiffness = 280f, visibilityThreshold = 0.0005f)
 private val Sinks = spring<Float>(dampingRatio = 1f, stiffness = 900f)
 private val Crossfade = spring<Float>(dampingRatio = 1f, stiffness = 420f)

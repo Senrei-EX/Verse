@@ -1418,6 +1418,16 @@ class MainActivity : ComponentActivity() {
                                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                         ) {
                             Row(Modifier.fillMaxSize()) {
+                                val backdropView = androidx.compose.ui.platform.LocalView.current
+                                val backdropDensity = LocalDensity.current
+                                val backdropCornerDp = remember(backdropView, backdropDensity) {
+                                    with(backdropDensity) {
+                                        com.mochyy.mochymusic.ui.component.displayCornerRadiusPx(backdropView, 34.dp.toPx()).toDp()
+                                    }
+                                }
+                                val homeBackdropShapes = remember(backdropCornerDp) {
+                                    Array(25) { i -> RoundedCornerShape(backdropCornerDp * (i / 24f)) }
+                                }
                                 Box(
                                     Modifier
                                         .weight(1f)
@@ -1430,6 +1440,12 @@ class MainActivity : ComponentActivity() {
                                                 val scale = 1f - 0.06f * p
                                                 scaleX = scale
                                                 scaleY = scale
+
+                                                val cornerStep = ((p / 0.25f).coerceIn(0f, 1f) * 24f + 0.5f).toInt().coerceIn(0, 24)
+                                                if (cornerStep > 0) {
+                                                    shape = homeBackdropShapes[cornerStep]
+                                                    clip = true
+                                                }
 
                                                 // gone a touch before the player lands: by then only a sliver round it could show, and the gpu still blended the whole screen for it
                                                 alpha = ((0.97f - p) / 0.22f).coerceIn(0f, 1f)

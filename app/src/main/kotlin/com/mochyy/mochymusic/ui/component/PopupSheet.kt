@@ -351,6 +351,10 @@ fun PopupSheetHost(
     val playerSheet = LocalPlayerBottomSheetState.current
     val menuPopups = remember { PopupSheetState() }
     val glass = remember { GlassState() }
+    com.mochyy.mochymusic.ui.utils.HighRefreshWhile {
+        states.any { s -> s.frames.any { it.presence in 0.001f..0.999f || it.closing } } ||
+            menuPopups.frames.any { it.presence in 0.001f..0.999f || it.closing }
+    }
     val currentActive by rememberUpdatedState(active)
 
     if (focusReturn != null) {

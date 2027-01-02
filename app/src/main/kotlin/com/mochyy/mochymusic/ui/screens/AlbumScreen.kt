@@ -329,12 +329,12 @@ fun AlbumScreen(
                 onCreatorClick = { creator -> creator.artistId?.let { navController.navigate("artist/$it") } },
                 below = if (personalSummary.plays > 0) {
                     {
-                        val title = if (personalSummary.plays == 1) "You played this 1 time" else "You played this ${personalSummary.plays} times"
+                        val title = if (personalSummary.plays == 1) "Played 1 time" else "Played ${personalSummary.plays} times"
                         val durationText = formatListeningDuration(personalSummary.timeListenedMs)
                         PersonalListeningStrip(
                             title = title,
-                            subtitle = listOfNotNull(durationText.ifBlank { null }, "local history").joinToString(" · "),
-                            modifier = Modifier.padding(start = PlaylistInset, end = PlaylistInset, top = 12.dp),
+                            subtitle = durationText,
+                            modifier = Modifier.padding(start = PlaylistInset, end = PlaylistInset, top = 6.dp),
                         )
                     }
                 } else null,

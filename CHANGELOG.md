@@ -2,6 +2,24 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.0.3] — Animus
+
+### 120Hz Motion & Display-Corner Swipe-Down
+- **Display-corner continuous sheet morph**: updated Player swipe-down corners to match the device's physical display corner radius (`getRoundedCorner` on Android 12+, fallback `34dp`), morphing smoothly down to the Mini Player pill with a subtle mid-drag top edge sheen and zero sharp corners.
+- **Rounded receding Home backdrop**: added matching dynamic corner rounding on the receding Home container behind the expanding and collapsing Player using a precomputed shape cache.
+- **Velocity-aware Lyrics & Queue drags**: passed normalized release velocity into interactive Lyrics and Queue springs, trimmed cover launch wait to 1 frame (`ContentLag` `50ms → 20ms`), and tightened cover flight springs for snappier response.
+- **Expanded Android 15+ LTPO 120Hz locking**: extended `HighRefreshWhile` coverage across `NavHost` page transitions, `ContainerTransform` cover morphs, `PopupSheet` modal sheets, and active Lyrics/Queue transitions.
+- **Calibrated default 120Hz curves**: reduced non-swiped page push hold latency (`34ms → 8ms`), tuned cover morph spring (`150f → 260f`, `600ms → 380ms`), improved edge predictive-back peek (`0.22 → 0.35`), and sharpened default `MotionGroup` springs.
+
+### Navigation Transition Fixes
+- **Fixed pop-back blur/shrink regression**: stopped `composable` wrapper from inheriting `exitTransition` into `popExitTransition`, fixing unintended cover-recede blur/shrink and hard-cut exits when navigating back from 27+ routes (including Artist, History, Search, and Library pages) to an Album or Playlist.
+- **Synchronized non-cover transitions**: cleared mismatched fade overrides on Home, Album, Playlist, and Search routes so entering and exiting screens move in sync without cross-bleed ghosting.
+- **Refined fallback close animation**: replaced the pinhole `0px` fallback pop-exit with a clean `0.94×` scale + fade transition.
+
+### Home & Detail Visual Polish
+- **Refined Similar Artists cards**: switched to a clean borderless 2×2 circular portrait layout directly on the ambient cover tint with a subtle inline `Featured in X playlists` footer (removing nested borders, tile boxes, and pill containers).
+- **Monochrome personal listening stats**: replaced the boxed Album/Artist personal stats strip with a clean monochrome typographic metadata row (`Played X times · duration` / `X plays · duration`) with a subtle `0.5dp` divider, and switched track play-count badges (`×`) to muted monochrome silver.
+
 ## [v2.0.2-hotfix] — Animus
 
 ### Player Gestures

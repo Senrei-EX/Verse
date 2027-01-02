@@ -20,7 +20,7 @@ import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 
 // how much of a page's closing animation a back swipe may play before the finger lets go, the rest is what's left to watch after it
-private const val SwipePeek = 0.22f
+private const val SwipePeek = 0.35f
 
 // set on pages that open from a cover, those are the ones a finger can carry
 internal val LocalNavBackBridge = staticCompositionLocalOf<NavBackBridge?> { null }

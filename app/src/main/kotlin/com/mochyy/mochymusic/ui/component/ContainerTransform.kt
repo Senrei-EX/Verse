@@ -63,12 +63,12 @@ import androidx.navigation.NavBackStackEntry
 /** every Home cover card is drawn with this radius, so the open transition starts from it */
 var HomeCardCornerRadius by mutableStateOf(25.dp)
 
-/** the soft spring a screen grows out of its card on (~0.6s), interruptible like iOS opening an app */
+/** the soft spring a screen grows out of its card on (~0.38s), interruptible like iOS opening an app */
 const val ContainerOpenDamping = 0.88f
-const val ContainerOpenStiffness = 150f
+const val ContainerOpenStiffness = 260f
 
 // the way back is a fixed length ease with zero landing slope so closing glides into the resting card without a sudden jump at the end
-const val ContainerCloseMillis = 600
+const val ContainerCloseMillis = 380
 val ContainerCloseEasing = CubicBezierEasing(0.26f, 0.04f, 0.0f, 1.0f)
 
 internal val CardOpenSpec by curved(MotionGroup.PAGES) {
@@ -231,6 +231,9 @@ private fun rememberMorphingCornerClip(
         MorphingCornerClip(key, startRadius, { endRadius }, onBounds)
     }
 }
+
+internal fun displayCornerRadiusPx(view: View, fallbackPx: Float): Float =
+    screenCornerRadiusPx(view).takeIf { it > 0f } ?: fallbackPx
 
 private fun screenCornerRadiusPx(view: View): Float =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) roundedCornerRadiusPx(view) else 0f
@@ -421,6 +424,7 @@ fun Modifier.containerTransformTarget(
     if (key == null) return this
     val sharedScope = LocalSharedTransitionScope.current ?: return this
     val visibilityScope = LocalNavAnimatedContentScope.current ?: return this
+    com.mochyy.mochymusic.ui.utils.HighRefreshWhile { sharedScope.isTransitionActive }
     // prefer the exact host pinned by nav enterTransition, falling back to the last live host screen
     val own = currentScreenId()
     val savedHost = rememberSaveable(key) {

@@ -2407,6 +2407,12 @@ private fun SheetPillGlass(
     }
     if (!mounted) return
     val density = LocalDensity.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val displayCornerDp = remember(view, density) {
+        with(density) {
+            com.mochyy.mochymusic.ui.component.displayCornerRadiusPx(view, 34.dp.toPx()).toDp()
+        }
+    }
     val startPx = with(density) { pillFrame.start.toPx() }
     val endPx = with(density) { pillFrame.end.toPx() }
     Box(
@@ -2424,10 +2430,10 @@ private fun SheetPillGlass(
             modifier = Modifier.fillMaxSize(),
             surface = com.mochyy.mochymusic.ui.component.ChromeSurface.MiniPlayer,
             obscured = if (fixedFrost) remember(covered) { { covered.value } } else null,
-            corner = if (!lookGlass) null else remember(density) {
+            corner = if (!lookGlass) null else remember(density, displayCornerDp) {
                 {
                     val p = currentProgress()
-                    if (p <= 0f) -1f else with(density) { com.mochyy.mochymusic.ui.component.sheetPillCorner(p).toPx() }
+                    if (p <= 0f) -1f else with(density) { com.mochyy.mochymusic.ui.component.sheetPillCorner(p, displayCornerDp).toPx() }
                 }
             },
         )

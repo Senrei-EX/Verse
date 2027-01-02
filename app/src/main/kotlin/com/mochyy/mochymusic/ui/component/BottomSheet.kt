@@ -140,8 +140,8 @@ private const val PillEdgeFadeEnd = 0.08f
 /** The collapsed sheet, the mini player: its corners; how tall it is and how far in from each side are the MiniPillFrame's. */
 private val PillCornerRadius = 20.dp
 /** the sheet's corner on its way from the pill to the open player */
-internal fun sheetPillCorner(progress: Float): Dp =
-    androidx.compose.ui.unit.lerp(PillCornerRadius.rounded(), 0.dp, progress.coerceIn(0f, 1f))
+internal fun sheetPillCorner(progress: Float, expandedCorner: Dp = 34.dp): Dp =
+    androidx.compose.ui.unit.lerp(PillCornerRadius.rounded(), expandedCorner, progress.coerceIn(0f, 1f))
 
 private val PillShape by squarable { RoundedCornerShape(PillCornerRadius) }
 
@@ -413,6 +413,13 @@ fun BottomSheet(
             // pressing the mini player tilts it toward the finger, in the sheet's own layer so the clip tilts with it and kept through the open so the tilt eases out instead of snapping flat
             val pillPress = remember { PillPress() }
             val pillLamp = rememberFingerLamp()
+            val sheetView = androidx.compose.ui.platform.LocalView.current
+            val sheetDensity = androidx.compose.ui.platform.LocalDensity.current
+            val displayCornerDp = remember(sheetView, sheetDensity) {
+                with(sheetDensity) {
+                    displayCornerRadiusPx(sheetView, 34.dp.toPx()).toDp()
+                }
+            }
 
             SheetExpandedHost(
                 state = state,
@@ -430,14 +437,45 @@ fun BottomSheet(
                         .height(state.expandedBound)
                         .graphicsLayer {
                             val p = state.progress.coerceIn(0f, 1f)
-                            shape = sheetClipCache.get(
-                                left = androidx.compose.ui.unit.lerp(pillFrame.start, 0.dp, p).toPx(),
-                                right = androidx.compose.ui.unit.lerp(pillFrame.end, 0.dp, p).toPx(),
-                                visibleHeight = androidx.compose.ui.unit.lerp(currentPillFrame.height, state.expandedBound, p).toPx(),
-                                cr = androidx.compose.ui.unit.lerp(pillCorner, 0.dp, p).toPx(),
-                            )
-                            clip = true
+                            val needsClip = p < 0.999f || state.isHeld
+                            if (needsClip) {
+                                shape = sheetClipCache.get(
+                                    left = androidx.compose.ui.unit.lerp(pillFrame.start, 0.dp, p).toPx(),
+                                    right = androidx.compose.ui.unit.lerp(pillFrame.end, 0.dp, p).toPx(),
+                                    visibleHeight = androidx.compose.ui.unit.lerp(currentPillFrame.height, state.expandedBound, p).toPx(),
+                                    cr = androidx.compose.ui.unit.lerp(pillCorner, displayCornerDp, p).toPx(),
+                                )
+                            }
+                            clip = needsClip
                             placeSheet(state, pillPress, currentPillFrame.height)
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val p = state.progress.coerceIn(0f, 1f)
+                            if (p in 0.04f..0.998f) {
+                                val left = androidx.compose.ui.unit.lerp(pillFrame.start, 0.dp, p).toPx()
+                                val right = androidx.compose.ui.unit.lerp(pillFrame.end, 0.dp, p).toPx()
+                                val visibleHeight = androidx.compose.ui.unit.lerp(currentPillFrame.height, state.expandedBound, p).toPx()
+                                val cr = androidx.compose.ui.unit.lerp(pillCorner, displayCornerDp, p).toPx()
+                                val sheenAlpha = 0.12f * kotlin.math.sin(p * kotlin.math.PI).toFloat()
+                                if (sheenAlpha > 0.002f) {
+                                    drawRoundRect(
+                                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                            0f to androidx.compose.ui.graphics.Color.White.copy(alpha = sheenAlpha),
+                                            0.08f to androidx.compose.ui.graphics.Color.Transparent,
+                                            startY = 0f,
+                                            endY = visibleHeight,
+                                        ),
+                                        topLeft = Offset(left, 0f),
+                                        size = androidx.compose.ui.geometry.Size(
+                                            (size.width - left - right).coerceAtLeast(0f),
+                                            visibleHeight.coerceAtLeast(0f),
+                                        ),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr, cr),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.75.dp.toPx()),
+                                    )
+                                }
+                            }
                         }
                         .pointerInput(state, isExpandable) {
                             if (!isExpandable) return@pointerInput

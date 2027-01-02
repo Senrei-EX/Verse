@@ -664,6 +664,7 @@ private fun PlayerSheet(
                 !state.isExpanded ||
                 styleLyricsOpen ||
                 styleQueueOpen ||
+                stylePages.isActive() ||
                 showExpandMenu ||
                 transition.page != PlayerPage.NONE
         )
@@ -935,6 +936,7 @@ private fun PlayerSheet(
                                 scope = studioScope,
                                 commitOpen = commit,
                                 canFly = { stylePages.big != null },
+                                initialVelocity = -velocityY / pageScrubPx,
                             ) { opened ->
                                 if (opened) {
                                     if (chosen == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS) {
