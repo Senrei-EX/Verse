@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** a song in a service's catalog, as its search returns it */
-class CatalogTrack(
+class CatalogTrack @JvmOverloads constructor(
     val id: String,
     val title: String,
     /** every credited artist, as one line ("benny blanco, Halsey & Khalid") */
@@ -18,6 +18,7 @@ class CatalogTrack(
     val durationMs: Long? = null,
     val isrc: String? = null,
     val thumbnailUrl: String? = null,
+    val explicit: Boolean? = null,
 )
 
 /** finds the catalog recording that matches a track query across diacritics, featuring tags, punctuation, and version edits */
@@ -35,6 +36,8 @@ object TrackMatcher {
     // subtle release-edition words carry a much smaller penalty than a full remix/live mismatch
     private val editionWords = listOf("clean", "explicit", "censored", "single", "deluxe")
     private val editionPatterns = editionWords.map { Regex("""\b${Regex.escape(it)}\b""") }
+    private val cleanVersionPattern = Regex("""\b(?:clean|censored|radio\s+edit|edited\s+version)\b""")
+    private val explicitVersionPattern = Regex("""\bexplicit\b""")
 
     private val combiningMarks = Regex("""\p{InCombiningDiacriticalMarks}+""")
     private val artistSplitRegex = Regex("""(?i)\s*(?:,|&|\+|/|×|\bx\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\band\b)\s*""")
@@ -56,7 +59,41 @@ object TrackMatcher {
             }
             Scored(song, matchedScore)
         }
-        return scored.filter { it.score >= 0.68f }.sortedByDescending { it.score }
+        return scored
+            .filter { it.score >= 0.68f }
+            .sortedWith(
+                compareByDescending<Scored> { it.score }
+                    .thenByDescending { explicitPreferenceDelta(query, it.track) }
+            )
+    }
+
+    private fun explicitPreferenceDelta(query: TrackQuery, song: CatalogTrack): Float {
+        val queryAsksClean = cleanVersionPattern.containsMatchIn(foldText(query.title))
+        val wantClean = query.hideExplicit || queryAsksClean
+        val sFolded = foldText(song.title)
+        val songIsCleanByTitle = cleanVersionPattern.containsMatchIn(sFolded)
+        val songIsExplicit = song.explicit ?: when {
+            songIsCleanByTitle -> false
+            explicitVersionPattern.containsMatchIn(sFolded) -> true
+            else -> null
+        }
+        return if (wantClean) {
+            when (songIsExplicit) {
+                false -> +0.04f
+                true -> -0.08f
+                null -> 0f
+            }
+        } else {
+            when (songIsExplicit) {
+                true -> if (query.explicit == true) +0.06f else +0.04f
+                false -> when {
+                    songIsCleanByTitle -> -0.08f
+                    query.explicit == true -> -0.06f
+                    else -> -0.04f
+                }
+                null -> 0f
+            }
+        }
     }
 
     fun score(query: TrackQuery, song: CatalogTrack): Float {
@@ -80,7 +117,8 @@ object TrackMatcher {
         val penalty = 0.24f * versionMismatch + 0.04f * editionMismatch
 
         val base = 0.48f * title + 0.30f * artist + 0.18f * duration + 0.04f * albumBonus
-        return (base - penalty).coerceIn(0f, 1f)
+        val explicitDelta = explicitPreferenceDelta(query, song)
+        return (base - penalty + explicitDelta).coerceIn(0f, 1f)
     }
 
     /** normalizes accents, smart quotes, fullwidth forms, and catalog decorations down to the song's real title */

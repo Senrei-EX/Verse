@@ -340,6 +340,7 @@ class SpotifyModule : ServiceIntegrationModule, ModuleIdentity {
             album = albumObj?.str("name"),
             durationMs = num("duration_ms"),
             isrc = obj("external_ids")?.str("isrc"),
+            explicit = (this["explicit"] as? JsonPrimitive)?.booleanOrNull,
         )
     }
 

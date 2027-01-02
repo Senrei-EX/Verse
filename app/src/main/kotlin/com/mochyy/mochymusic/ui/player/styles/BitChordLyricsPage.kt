@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -53,6 +56,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,7 +142,13 @@ internal fun BitChordLyricsPage(
     val connection = LocalPlayerConnection.current ?: return
     val track by connection.uiState.trackInfo.collectAsState()
     val playingMeta by connection.mediaMetadata.collectAsState()
+    val lyricsEntity by connection.currentLyrics.collectAsState(initial = null)
     val context = LocalContext.current
+    val providerLabel = remember(lyricsEntity?.provider, context) {
+        val raw = lyricsEntity?.provider?.takeIf { it.isNotBlank() && it != "Manually" }
+        if (raw != null) com.mochyy.mochymusic.lyrics.LyricsProviderRegistry.getDisplayName(raw)
+        else context.getString(R.string.verse_lyrics_switch_source)
+    }
     val density = LocalDensity.current
     val headerArtRequest = remember(context, track.thumbnailUrl) {
         ImageRequest.Builder(context)
@@ -358,59 +369,97 @@ internal fun BitChordLyricsPage(
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         },
                 ) {
-                    // Bottom-right Flagship action button stack (Chevron ^ + Like/Side action)
-                    Column(
+                    // Bottom row: 1-tap lyrics source switcher pill (left) + Flagship action stack (right)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = PlayerHorizontalPadding),
-                        horizontalAlignment = Alignment.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
                     ) {
-                        PressScaleActionButton(
-                            icon = R.drawable.expand_less,
-                            tint = Color.White.copy(alpha = 0.90f),
-                            containerColor = ButtonFill,
-                            onClick = overlayControls.onToggleExpandMenu,
-                            hasShadow = false,
-                            modifier = Modifier
-                                .onGloballyPositioned { coords ->
-                                    overlayControls.onChevronPositioned(coords.boundsInRoot())
-                                }
-                                .graphicsLayer {
-                                    if (overlayControls.isExpandMenuOpen()) alpha = 0f
-                                },
-                        )
-                        Spacer(Modifier.height(7.dp))
-                        val sideAction = overlayControls.menuLayout.side
-                        val sideActive = overlayControls.isMenuActionActive(sideAction)
-                        val sideIsLike = sideAction == PlayerMenuAction.LIKE
-                        val liked = track.liked
-                        PressScaleActionButton(
-                            icon = if (sideIsLike) {
-                                if (liked) R.drawable.ic_untitled_heart else R.drawable.ic_untitled_heart_unfill
-                            } else {
-                                sideAction.icon
-                            },
-                            tint = if (sideActive) Color.White else Color.White.copy(alpha = 0.85f),
-                            containerColor = if (sideActive) ButtonLit else ButtonFill,
-                            onClick = {
-                                if (sideIsLike) {
-                                    playerHaptics.play(if (liked) HapticCue.UNLIKE else HapticCue.LIKE)
-                                    overlayControls.likeBurst.likeFromButton(
-                                        LikeSlot.LYRICS,
-                                        liked,
-                                        connection::toggleLike,
-                                    )
+                        if (onSwitchSource != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(ButtonFill)
+                                    .clickable {
+                                        playerHaptics.play(HapticCue.TICK)
+                                        onSwitchSource()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = providerLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(
+                                        fontFamily = InterFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = Color.White.copy(alpha = 0.88f),
+                                    ),
+                                    modifier = Modifier.widthIn(max = 140.dp),
+                                )
+                                Icon(
+                                    painter = painterResource(R.drawable.expand_more),
+                                    contentDescription = stringResource(R.string.verse_lyrics_switch_source),
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.size(1.dp))
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            PressScaleActionButton(
+                                icon = R.drawable.expand_less,
+                                tint = Color.White.copy(alpha = 0.90f),
+                                containerColor = ButtonFill,
+                                onClick = overlayControls.onToggleExpandMenu,
+                                hasShadow = false,
+                                modifier = Modifier
+                                    .onGloballyPositioned { coords ->
+                                        overlayControls.onChevronPositioned(coords.boundsInRoot())
+                                    }
+                                    .graphicsLayer {
+                                        if (overlayControls.isExpandMenuOpen()) alpha = 0f
+                                    },
+                            )
+                            Spacer(Modifier.height(7.dp))
+                            val sideAction = overlayControls.menuLayout.side
+                            val sideActive = overlayControls.isMenuActionActive(sideAction)
+                            val sideIsLike = sideAction == PlayerMenuAction.LIKE
+                            val liked = track.liked
+                            PressScaleActionButton(
+                                icon = if (sideIsLike) {
+                                    if (liked) R.drawable.ic_untitled_heart else R.drawable.ic_untitled_heart_unfill
                                 } else {
-                                    overlayControls.onMenuAction(sideAction)
-                                }
-                            },
-                            hasShadow = false,
-                            modifier = if (sideIsLike) {
-                                Modifier.likeButtonTarget(overlayControls.likeBurst, LikeSlot.LYRICS)
-                            } else {
-                                Modifier
-                            },
-                        )
+                                    sideAction.icon
+                                },
+                                tint = if (sideActive) Color.White else Color.White.copy(alpha = 0.85f),
+                                containerColor = if (sideActive) ButtonLit else ButtonFill,
+                                onClick = {
+                                    if (sideIsLike) {
+                                        playerHaptics.play(if (liked) HapticCue.UNLIKE else HapticCue.LIKE)
+                                        overlayControls.likeBurst.likeFromButton(
+                                            LikeSlot.LYRICS,
+                                            liked,
+                                            connection::toggleLike,
+                                        )
+                                    } else {
+                                        overlayControls.onMenuAction(sideAction)
+                                    }
+                                },
+                                hasShadow = false,
+                                modifier = if (sideIsLike) {
+                                    Modifier.likeButtonTarget(overlayControls.likeBurst, LikeSlot.LYRICS)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     PlayerProgressSlider(active = open)

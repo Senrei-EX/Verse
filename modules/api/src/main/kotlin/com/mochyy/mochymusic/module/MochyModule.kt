@@ -127,6 +127,8 @@ data class TrackQuery @JvmOverloads constructor(
     val isrc: String? = null,
     /** optional external item id when the track came from a catalog source; null for local files */
     val videoId: String? = null,
+    val explicit: Boolean? = null,
+    val hideExplicit: Boolean = false,
 )
 
 /** how a module's account is signed into through mochy's browser */

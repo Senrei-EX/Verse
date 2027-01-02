@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -948,7 +949,9 @@ internal fun BitChordPlayerStyle(
     }
     val nextQueueSong = queueSnapshot.items.getOrNull(queueSnapshot.currentIndex + 1)
     val showUpNextPreview = !preview && nextQueueSong != null &&
-        durationMs >= 30_000L && (durationMs - playedSeconds * 1_000L) in 1L..15_000L
+        durationMs >= 30_000L &&
+        playedSeconds * 1_000L >= (durationMs * 3L) / 4L &&
+        playedSeconds * 1_000L < durationMs
     val backdropBreathDim by animateFloatAsState(
         targetValue = if (isPlaying || preview) 0f else 0.08f,
         animationSpec = tween(450, easing = FastOutSlowInEasing),
@@ -1235,15 +1238,21 @@ internal fun BitChordPlayerStyle(
                                 onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
                                 onBadgeLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    val nextName = connection?.service?.switchToNextProvider()
-                                    if (nextName != null) {
+                                    if (connection?.service?.isSongDownloaded(playingMeta?.id) == true) {
                                         com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                            context.getString(R.string.verse_switching_provider, nextName),
+                                            context.getString(R.string.verse_playing_downloaded_copy),
                                         )
                                     } else {
-                                        com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                            context.getString(R.string.verse_no_other_provider),
-                                        )
+                                        val nextName = connection?.service?.switchToNextProvider()
+                                        if (nextName != null) {
+                                            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                                context.getString(R.string.verse_switching_provider, nextName),
+                                            )
+                                        } else {
+                                            com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                                context.getString(R.string.verse_no_other_provider),
+                                            )
+                                        }
                                     }
                                 },
                             )
@@ -1363,10 +1372,9 @@ internal fun BitChordPlayerStyle(
                 }
             } else {
                 // Portrait: BitChord's authentic full-bleed dissolving cover, Full-Bleed Square (1:1), OR floating rounded card
-                val isFullBleed = coverMode == BitChordCoverMode.FULL_BLEED || coverMode == BitChordCoverMode.FULL_BLEED_SQUARE
+                val isClassicFullBleed = coverMode == BitChordCoverMode.FULL_BLEED
                 val isSquareBleed = coverMode == BitChordCoverMode.FULL_BLEED_SQUARE
-                val heroFadeFraction = if (isSquareBleed) 0.18f else HERO_FADE_FRACTION
-                val portraitHeroMelts = remember(heroFadeFraction) { (1f - heroFadeFraction)..1f }
+                val portraitHeroMelts = remember { (1f - HERO_FADE_FRACTION)..1f }
                 val heroHeight = if (compact) {
                     maxHeight * 0.50f
                 } else if (isSquareBleed) {
@@ -1382,7 +1390,7 @@ internal fun BitChordPlayerStyle(
                     mode = backdropMode,
                     mesh = mesh,
                     artworkUrl = track.artwork,
-                    seamDp = if (isFullBleed) heroHeight else 0.dp,
+                    seamDp = if (isClassicFullBleed) heroHeight else 0.dp,
                     fallbackColor = fallbackColor,
                     preview = preview,
                 )
@@ -1390,8 +1398,191 @@ internal fun BitChordPlayerStyle(
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backdropBreathDim)))
                 }
 
-                // Layer 1: Cover artwork
-                if (isFullBleed) {
+                // Layer 2 builder shared across cover modes so bottom controls stay at exact same Y position
+                val bottomSection: @Composable (Modifier) -> Unit = { colMod ->
+                    Column(
+                        modifier = colMod
+                            .widthIn(max = PLAYER_MAX_WIDTH)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val f = morphPages?.flown() ?: 0f
+                                if (f > 0.001f) {
+                                    alpha = (1f - f * 1.35f).coerceIn(0f, 1f)
+                                    translationY = f * 28.dp.toPx()
+                                }
+                            }
+                            .padding(
+                                horizontal = if (compact) 12.dp else PLAYER_GUTTER,
+                            )
+                            .padding(
+                                bottom = if (compact) 8.dp else insets.bottom + 10.dp,
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        BitChordSongInfoRow(
+                            title = titleText,
+                            artist = artistText,
+                            liked = liked,
+                            likeIconStyle = likeIconStyle,
+                            preview = preview,
+                            chrome = chrome,
+                            compact = compact,
+                            likeBurst = actions.likeBurst,
+                            onToggleLike = { connection?.toggleLike() },
+                            onLikeLongClick = { actions.onOpenSheet?.invoke(SheetKind.AddToPlaylist) },
+                            onTitleClick = onOpenTitleTarget,
+                            onArtistClick = onOpenArtistTarget,
+                            onTitleLongClick = { actions.onOpenSheet?.invoke(SheetKind.SongDetails) },
+                            onMoreClick = { actions.onOtherMenu() },
+                            onMoreLongClick = { actions.onEditPlayer() },
+                        )
+
+                        if (!compact) {
+                            BitChordLyricStrip(
+                                currentRow1 = activeLyricRow1,
+                                nextLine = nextLyricLine,
+                                positionProvider = { lyricsPosition.positionMs() },
+                                isPlaying = isPlaying,
+                                mode = lyricLinesMode,
+                                chrome = chrome,
+                                onClick = { actions.onLyrics?.invoke() },
+                            )
+                        }
+
+                        BitChordScrubberSection(
+                            position = position,
+                            durationMs = durationMs,
+                            playedSeconds = playedSeconds,
+                            badgeText = if (compact) null else effectiveBadge,
+                            showTotalDuration = showTotalDuration,
+                            preview = preview,
+                            chrome = chrome,
+                            compact = compact,
+                            accentColor = artworkTint,
+                            abLoopStartMs = abLoopStartMs,
+                            abLoopEndMs = abLoopEndMs,
+                            onSeekCommit = { connection?.seekTo(it) },
+                            onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
+                            onBadgeLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (connection?.service?.isSongDownloaded(playingMeta?.id) == true) {
+                                    com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                        context.getString(R.string.verse_playing_downloaded_copy),
+                                    )
+                                } else {
+                                    val nextName = connection?.service?.switchToNextProvider()
+                                    if (nextName != null) {
+                                        com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                            context.getString(R.string.verse_switching_provider, nextName),
+                                        )
+                                    } else {
+                                        com.mochyy.mochymusic.ui.component.TopToaster.show(
+                                            context.getString(R.string.verse_no_other_provider),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+
+                        if (!compact && showVolumeBar) {
+                            Spacer(Modifier.height(8.dp))
+                            BitChordTransportRow(
+                                isPlaying = isPlaying,
+                                preview = preview,
+                                compact = false,
+                                shuffleOn = shuffleOn,
+                                repeatMode = repeatMode,
+                                accentColor = artworkTint,
+                                showModeButtons = true,
+                                holdSpeedLabel = holdSpeedLabel,
+                                onPrevious = { connection?.seekToPrevious() },
+                                onTogglePlay = { connection?.togglePlayPause() },
+                                onNext = { connection?.seekToNext() },
+                                onToggleShuffle = { connection?.toggleShuffle() },
+                                onToggleRepeat = { connection?.toggleRepeat() },
+                                onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
+                                onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
+                                onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            BitChordVolumeRow(
+                                value = volume,
+                                chrome = chrome,
+                                interactive = !preview,
+                                onValueChange = setVolume,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        } else if (!compact) {
+                            Spacer(Modifier.height(14.dp))
+                            BitChordTransportRow(
+                                isPlaying = isPlaying,
+                                preview = preview,
+                                compact = false,
+                                shuffleOn = shuffleOn,
+                                repeatMode = repeatMode,
+                                accentColor = artworkTint,
+                                showModeButtons = true,
+                                holdSpeedLabel = holdSpeedLabel,
+                                onPrevious = { connection?.seekToPrevious() },
+                                onTogglePlay = { connection?.togglePlayPause() },
+                                onNext = { connection?.seekToNext() },
+                                onToggleShuffle = { connection?.toggleShuffle() },
+                                onToggleRepeat = { connection?.toggleRepeat() },
+                                onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
+                                onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
+                                onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
+                            )
+                            Spacer(Modifier.height(14.dp))
+                        } else {
+                            Spacer(Modifier.height(6.dp))
+                            BitChordTransportRow(
+                                isPlaying = isPlaying,
+                                preview = preview,
+                                compact = true,
+                                onPrevious = { connection?.seekToPrevious() },
+                                onTogglePlay = { connection?.togglePlayPause() },
+                                onNext = { connection?.seekToNext() },
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+
+                        BitChordActionRow(
+                            shuffleOn = shuffleOn,
+                            repeatMode = repeatMode,
+                            outputRoute = outputRoute,
+                            chrome = chrome,
+                            interactive = !preview,
+                            compact = compact,
+                            onLyrics = { actions.onLyrics?.invoke() },
+                            onOutput = { actions.onOpenSheet?.invoke(SheetKind.Output) },
+                            onQueue = { actions.onQueue?.invoke() },
+                        )
+
+                        if (!compact && (showOutputName || showUpNextPreview)) {
+                            Spacer(Modifier.height(2.dp))
+                            AnimatedContent(
+                                targetState = if (showUpNextPreview) nextQueueSong else null,
+                                transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) },
+                                label = "bcPortCaption",
+                            ) { upNext ->
+                                if (upNext != null) {
+                                    BitChordUpNextPill(
+                                        text = context.getString(R.string.verse_up_next_prefix, "${upNext.title} — ${upNext.artist}".trimEnd(' ', '—')),
+                                        onClick = { actions.onQueue?.invoke() },
+                                    )
+                                } else if (showOutputName) {
+                                    BitChordOutputCaption(
+                                        text = smartOutputCaption,
+                                        chrome = chrome,
+                                        onClick = { actions.onOpenSheet?.invoke(SheetKind.Output) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isClassicFullBleed) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1402,12 +1593,12 @@ internal fun BitChordPlayerStyle(
                                 coverFlyLayer,
                                 corner = 0f,
                                 melts = portraitHeroMelts,
-                                squareUrl = if (isSquareBleed) null else track.artwork,
+                                squareUrl = track.artwork,
                             )
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
-                                val fadeStart = size.height * (1f - heroFadeFraction)
+                                val fadeStart = size.height * (1f - HERO_FADE_FRACTION)
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         colorStops = SmoothstepFadeStops,
@@ -1458,208 +1649,104 @@ internal fun BitChordPlayerStyle(
                                 ),
                             ),
                     )
+                    bottomSection(Modifier.align(Alignment.BottomCenter))
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                top = if (compact) 14.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 22.dp else insets.top + 44.dp,
-                                start = if (compact) 14.dp else PLAYER_GUTTER,
-                                end = if (compact) 14.dp else PLAYER_GUTTER,
-                            )
-                            .align(Alignment.TopCenter),
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        BitChordRoundedCoverCard(
-                            carousel = carousel,
-                            artworkUrl = track.artwork,
-                            isPlaying = isPlaying,
-                            preview = preview,
-                            cornerRadius = if (compact) 8.dp else 14.dp,
-                            pages = morphPages,
-                            flyLayer = coverFlyLayer,
+                        Box(
                             modifier = Modifier
-                                .widthIn(max = 380.dp)
-                                .fillMaxWidth()
-                                .aspectRatio(1f),
-                        )
-                    }
-                }
-
-                // Layer 2: Song info + 2-line live lyrics + scrubber + transport + volume + 3-icon dock + output caption
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .widthIn(max = PLAYER_MAX_WIDTH)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val f = morphPages?.flown() ?: 0f
-                            if (f > 0.001f) {
-                                alpha = (1f - f * 1.35f).coerceIn(0f, 1f)
-                                translationY = f * 28.dp.toPx()
-                            }
-                        }
-                        .padding(
-                            horizontal = if (compact) 12.dp else PLAYER_GUTTER,
-                        )
-                        .padding(
-                            bottom = if (compact) 8.dp else insets.bottom + 10.dp,
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    BitChordSongInfoRow(
-                        title = titleText,
-                        artist = artistText,
-                        liked = liked,
-                        likeIconStyle = likeIconStyle,
-                        preview = preview,
-                        chrome = chrome,
-                        compact = compact,
-                        likeBurst = actions.likeBurst,
-                        onToggleLike = { connection?.toggleLike() },
-                        onLikeLongClick = { actions.onOpenSheet?.invoke(SheetKind.AddToPlaylist) },
-                        onTitleClick = onOpenTitleTarget,
-                        onArtistClick = onOpenArtistTarget,
-                        onTitleLongClick = { actions.onOpenSheet?.invoke(SheetKind.SongDetails) },
-                        onMoreClick = { actions.onOtherMenu() },
-                        onMoreLongClick = { actions.onEditPlayer() },
-                    )
-
-                    if (!compact) {
-                        BitChordLyricStrip(
-                            currentRow1 = activeLyricRow1,
-                            nextLine = nextLyricLine,
-                            positionProvider = { lyricsPosition.positionMs() },
-                            isPlaying = isPlaying,
-                            mode = lyricLinesMode,
-                            chrome = chrome,
-                            onClick = { actions.onLyrics?.invoke() },
-                        )
-                    }
-
-                    BitChordScrubberSection(
-                        position = position,
-                        durationMs = durationMs,
-                        playedSeconds = playedSeconds,
-                        badgeText = if (compact) null else effectiveBadge,
-                        showTotalDuration = showTotalDuration,
-                        preview = preview,
-                        chrome = chrome,
-                        compact = compact,
-                        accentColor = artworkTint,
-                        abLoopStartMs = abLoopStartMs,
-                        abLoopEndMs = abLoopEndMs,
-                        onSeekCommit = { connection?.seekTo(it) },
-                        onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
-                        onBadgeLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val nextName = connection?.service?.switchToNextProvider()
-                            if (nextName != null) {
-                                com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                    context.getString(R.string.verse_switching_provider, nextName),
-                                )
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            if (isSquareBleed) {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(
+                                            top = if (compact) 8.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 8.dp else insets.top + 28.dp,
+                                            bottom = if (compact) 6.dp else 14.dp,
+                                        ),
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
+                                    val squareSize = minOf(maxWidth, maxHeight)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(squareSize)
+                                            .playerCoverEnd(
+                                                morphPages,
+                                                coverFlyLayer,
+                                                corner = 0f,
+                                                melts = 0.86f..1f,
+                                                squareUrl = null,
+                                            )
+                                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                            .drawWithContent {
+                                                drawContent()
+                                                drawRect(
+                                                    brush = Brush.verticalGradient(
+                                                        0.00f to Color.Transparent,
+                                                        0.08f to Color.Black,
+                                                        0.86f to Color.Black,
+                                                        1.00f to Color.Transparent,
+                                                    ),
+                                                    blendMode = BlendMode.DstIn,
+                                                )
+                                            },
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .then(
+                                                    if (coverFlyLayer == null) Modifier
+                                                    else Modifier.drawWithContent {
+                                                        coverFlyLayer.record { this@drawWithContent.drawContent() }
+                                                        drawLayer(coverFlyLayer)
+                                                    },
+                                                ),
+                                        ) {
+                                            BitChordCoverLayer(
+                                                carousel = carousel,
+                                                artworkUrl = track.artwork,
+                                                preview = preview,
+                                            )
+                                        }
+                                        BitChordAnimatedCanvasOverlay(
+                                            carousel = carousel,
+                                            preview = preview,
+                                            morphPages = morphPages,
+                                        )
+                                    }
+                                }
                             } else {
-                                com.mochyy.mochymusic.ui.component.TopToaster.show(
-                                    context.getString(R.string.verse_no_other_provider),
-                                )
-                            }
-                        },
-                    )
-
-                    if (!compact && showVolumeBar) {
-                        Spacer(Modifier.height(8.dp))
-                        BitChordTransportRow(
-                            isPlaying = isPlaying,
-                            preview = preview,
-                            compact = false,
-                            shuffleOn = shuffleOn,
-                            repeatMode = repeatMode,
-                            accentColor = artworkTint,
-                            showModeButtons = true,
-                            holdSpeedLabel = holdSpeedLabel,
-                            onPrevious = { connection?.seekToPrevious() },
-                            onTogglePlay = { connection?.togglePlayPause() },
-                            onNext = { connection?.seekToNext() },
-                            onToggleShuffle = { connection?.toggleShuffle() },
-                            onToggleRepeat = { connection?.toggleRepeat() },
-                            onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
-                            onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
-                            onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        BitChordVolumeRow(
-                            value = volume,
-                            chrome = chrome,
-                            interactive = !preview,
-                            onValueChange = setVolume,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                    } else if (!compact) {
-                        Spacer(Modifier.height(14.dp))
-                        BitChordTransportRow(
-                            isPlaying = isPlaying,
-                            preview = preview,
-                            compact = false,
-                            shuffleOn = shuffleOn,
-                            repeatMode = repeatMode,
-                            accentColor = artworkTint,
-                            showModeButtons = true,
-                            holdSpeedLabel = holdSpeedLabel,
-                            onPrevious = { connection?.seekToPrevious() },
-                            onTogglePlay = { connection?.togglePlayPause() },
-                            onNext = { connection?.seekToNext() },
-                            onToggleShuffle = { connection?.toggleShuffle() },
-                            onToggleRepeat = { connection?.toggleRepeat() },
-                            onPreviousHoldStart = { holdSpeed?.start(HoldSlowFactor); holdSpeedLabel = "0.5\u00D7" },
-                            onNextHoldStart = { holdSpeed?.start(HoldFastFactor); holdSpeedLabel = "2\u00D7" },
-                            onHoldEnd = { holdSpeed?.end(); holdSpeedLabel = null },
-                        )
-                        Spacer(Modifier.height(14.dp))
-                    } else {
-                        Spacer(Modifier.height(6.dp))
-                        BitChordTransportRow(
-                            isPlaying = isPlaying,
-                            preview = preview,
-                            compact = true,
-                            onPrevious = { connection?.seekToPrevious() },
-                            onTogglePlay = { connection?.togglePlayPause() },
-                            onNext = { connection?.seekToNext() },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                    }
-
-                    BitChordActionRow(
-                        shuffleOn = shuffleOn,
-                        repeatMode = repeatMode,
-                        outputRoute = outputRoute,
-                        chrome = chrome,
-                        interactive = !preview,
-                        compact = compact,
-                        onLyrics = { actions.onLyrics?.invoke() },
-                        onOutput = { actions.onOpenSheet?.invoke(SheetKind.Output) },
-                        onQueue = { actions.onQueue?.invoke() },
-                    )
-
-                    if (!compact && (showOutputName || showUpNextPreview)) {
-                        Spacer(Modifier.height(2.dp))
-                        AnimatedContent(
-                            targetState = if (showUpNextPreview) nextQueueSong else null,
-                            transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) },
-                            label = "bcPortCaption",
-                        ) { upNext ->
-                            if (upNext != null) {
-                                BitChordUpNextPill(
-                                    text = context.getString(R.string.verse_up_next_prefix, "${upNext.title} — ${upNext.artist}".trimEnd(' ', '—')),
-                                    onClick = { actions.onQueue?.invoke() },
-                                )
-                            } else if (showOutputName) {
-                                BitChordOutputCaption(
-                                    text = smartOutputCaption,
-                                    chrome = chrome,
-                                    onClick = { actions.onOpenSheet?.invoke(SheetKind.Output) },
-                                )
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(
+                                            top = if (compact) 10.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 12.dp else insets.top + 36.dp,
+                                            bottom = if (compact) 8.dp else 18.dp,
+                                            start = if (compact) 14.dp else PLAYER_GUTTER,
+                                            end = if (compact) 14.dp else PLAYER_GUTTER,
+                                        ),
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
+                                    val cardSize = minOf(maxWidth, maxHeight, 380.dp)
+                                    BitChordRoundedCoverCard(
+                                        carousel = carousel,
+                                        artworkUrl = track.artwork,
+                                        isPlaying = isPlaying,
+                                        preview = preview,
+                                        cornerRadius = if (compact) 8.dp else 14.dp,
+                                        pages = morphPages,
+                                        flyLayer = coverFlyLayer,
+                                        modifier = Modifier.size(cardSize),
+                                    )
+                                }
                             }
                         }
+                        bottomSection(Modifier)
                     }
                 }
 
@@ -2472,16 +2559,29 @@ private fun BitChordScrubberSection(
     onBadgeClick: () -> Unit,
     onBadgeLongClick: () -> Unit = {},
 ) {
+    val haptics = LocalHapticFeedback.current
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+    var pendingSeekMs by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(durationMs) {
+        pendingSeekMs = null
+    }
+    LaunchedEffect(pendingSeekMs) {
+        if (pendingSeekMs != null) {
+            delay(600L)
+            pendingSeekMs = null
+        }
+    }
 
     val safeDuration = durationMs.coerceAtLeast(1L)
-    val shownMs = if (dragging) {
-        (dragFraction * safeDuration).toLong()
-    } else if (preview) {
-        safeDuration / 3L
-    } else {
-        (playedSeconds * 1_000L).coerceIn(0L, safeDuration)
+    val liveMs = position.positionMs()
+    val activePendingMs = pendingSeekMs?.takeIf { abs(liveMs - it) > 1_500L }
+    val shownMs = when {
+        dragging -> (dragFraction * safeDuration).toLong()
+        preview -> safeDuration / 3L
+        activePendingMs != null -> activePendingMs.coerceIn(0L, safeDuration)
+        else -> (playedSeconds * 1_000L).coerceIn(0L, safeDuration)
     }
 
     val activeColor = if (chrome) SoftenedSliderInk else lerpColor(Color.White, accentColor, 0.30f).copy(alpha = 0.94f)
@@ -2493,9 +2593,11 @@ private fun BitChordScrubberSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         BitChordThinSlider(
             fractionProvider = {
+                val pending = pendingSeekMs?.takeIf { abs(position.positionMs() - it) > 1_500L }
                 when {
                     dragging -> dragFraction
                     preview -> 0.36f
+                    pending != null -> (pending.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
                     else -> (position.positionMs().toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
                 }
             },
@@ -2510,12 +2612,16 @@ private fun BitChordScrubberSection(
             abStartFrac = abStartFrac,
             abEndFrac = abEndFrac,
             onDragStart = { f ->
+                pendingSeekMs = null
                 dragging = true
                 dragFraction = f
             },
             onDrag = { f -> dragFraction = f },
             onDragEnd = {
-                onSeekCommit((dragFraction * safeDuration).toLong())
+                val targetMs = (dragFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
+                pendingSeekMs = targetMs
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSeekCommit(targetMs)
                 dragging = false
             },
         )
@@ -2626,6 +2732,9 @@ private fun BitChordThinSlider(
     onDragEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     var overscroll by remember { mutableFloatStateOf(0f) }
     val stretch by animateFloatAsState(
         targetValue = overscroll,
@@ -2649,7 +2758,7 @@ private fun BitChordThinSlider(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startFrac = (down.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onDragStart(startFrac)
+                        currentOnDragStart(startFrac)
                         overscroll = 0f
                         down.consume()
 
@@ -2667,12 +2776,12 @@ private fun BitChordThinSlider(
                                     rawFrac > 1f -> (rawFrac - 1f).coerceAtMost(0.18f)
                                     else -> 0f
                                 }
-                                onDrag(rawFrac.coerceIn(0f, 1f))
+                                currentOnDrag(rawFrac.coerceIn(0f, 1f))
                                 pointer.consume()
                             }
                         }
                         overscroll = 0f
-                        onDragEnd()
+                        currentOnDragEnd()
                     }
                 } else Modifier
             ),

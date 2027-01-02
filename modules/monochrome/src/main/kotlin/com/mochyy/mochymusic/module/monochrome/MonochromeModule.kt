@@ -432,6 +432,8 @@ class MonochromeModule : SourceModule, ServerListModule {
                 album = t.string("albumTitle") ?: t.string("releaseTitle"),
                 durationMs = duration,
                 isrc = t.string("isrc"),
+                explicit = (t["explicit"] as? JsonPrimitive)?.booleanOrNull
+                    ?: (t["isExplicit"] as? JsonPrimitive)?.booleanOrNull,
             )
         }
     }
@@ -449,6 +451,8 @@ class MonochromeModule : SourceModule, ServerListModule {
                 album = t.string("album")?.takeIf { it.isNotBlank() },
                 durationMs = (t["duration"] as? JsonPrimitive)?.longOrNull?.let { if (it > 10_000) it else it * 1000 },
                 isrc = t.string("isrc"),
+                explicit = (t["explicit"] as? JsonPrimitive)?.booleanOrNull
+                    ?: (t["isExplicit"] as? JsonPrimitive)?.booleanOrNull,
             )
         }
     }

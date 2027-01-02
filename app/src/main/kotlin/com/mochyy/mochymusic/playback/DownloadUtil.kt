@@ -27,11 +27,13 @@ import com.mochyy.mochymusic.constants.AutoExportDownloadsDefault
 import com.mochyy.mochymusic.constants.AutoExportDownloadsKey
 import com.mochyy.mochymusic.constants.DownloadQuality
 import com.mochyy.mochymusic.constants.DownloadQualityKey
+import com.mochyy.mochymusic.constants.HideExplicitKey
 import com.mochyy.mochymusic.constants.IpVersionKey
 import com.mochyy.mochymusic.constants.OfflineModeKey
 import com.mochyy.mochymusic.module.TrackQuery
 import com.mochyy.mochymusic.modules.SourceModules
 import com.mochyy.mochymusic.utils.dataStore
+import com.mochyy.mochymusic.utils.get
 import com.mochyy.mochymusic.module.catalog.IpVersion
 import okhttp3.Dns
 import java.net.InetAddress
@@ -519,12 +521,15 @@ constructor(
     private fun moduleDownload(mediaId: String): ModuleDownload? {
         moduleDownloads[mediaId]?.takeIf { sourceModules.isUsableForDownload(it.providerId) }?.let { return it }
         val song = runBlocking(Dispatchers.IO) { database.song(mediaId).first() } ?: return null
+        val hideExplicit = appContext.dataStore.get(HideExplicitKey, false)
         val track = TrackQuery(
             title = song.song.title,
             artists = song.artists.map { it.name },
             album = song.song.albumName ?: song.album?.title,
             durationMs = song.song.duration.takeIf { it > 0 }?.times(1000L),
             videoId = youtubeIdOrNull(mediaId),
+            explicit = song.song.explicit.takeIf { e -> e },
+            hideExplicit = hideExplicit,
         )
         val route = runBlocking(Dispatchers.IO) {
             if (mediaId.startsWith(com.mochyy.mochymusic.modules.web.ProviderCatalog.prefix)) {
@@ -623,7 +628,8 @@ constructor(
                 _batch.value = TransferBatch(
                     ids.map { id -> transferItem(id, byId[id] ?: known[id], songs[id]) },
                 )
-                if (running.isEmpty() && recovering.isEmpty()) break
+                val stillActiveInMap = known.values.any { it.isUnderWay }
+                if (running.isEmpty() && recovering.isEmpty() && !stillActiveInMap) break
                 delay(500)
             }
             // a batch that ended on an out-of-date entry in downloads can't spin this loop
@@ -691,6 +697,15 @@ constructor(
             songId = id,
             error = failureReasons[id],
         )
+
+    suspend fun currentDownloadProgress(songId: String): Float? =
+        kotlinx.coroutines.withContext(Dispatchers.Main) {
+            downloadManager.currentDownloads
+                .firstOrNull { it.request.id == songId }
+                ?.percentDownloaded
+                ?.takeIf { it >= 0f }
+                ?.div(100f)
+        }
 
     fun getDownload(songId: String): Flow<Download?> =
         downloads.map { it[songId] }.distinctUntilChanged()

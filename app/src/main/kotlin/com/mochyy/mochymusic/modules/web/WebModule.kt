@@ -286,7 +286,7 @@ internal class WebModule(
             return ResolveResult.NotFound(reason)
         }
         val found = stream.matched
-        matches[key] = CatalogTrack(found.id, found.title, found.artist, found.album, found.durationMs)
+        matches[key] = CatalogTrack(found.id, found.title, found.artist, found.album, found.durationMs, explicit = found.explicit)
         report(DiagnosticStep(findStep, true, "${found.title} · ${found.artist}"))
         report(DiagnosticStep(resources.getString(R.string.s3_web_step_stream), true, stream.qualityLabel))
         return ResolveResult.Found(stream)
@@ -420,6 +420,7 @@ internal class WebModule(
                 duration,
                 t.string("isrc"),
                 thumbnail,
+                explicit = (t["explicit"] as? JsonPrimitive)?.booleanOrNull,
             )
             val directStreamUrl = extractStreamUrl(t, basePath)
             if (directStreamUrl != null) directStreams["$asked|$id"] = System.currentTimeMillis() to t

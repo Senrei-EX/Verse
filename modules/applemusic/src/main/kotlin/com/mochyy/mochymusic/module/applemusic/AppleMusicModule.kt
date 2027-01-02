@@ -875,6 +875,11 @@ class AppleMusicModule : SourceModule, ServiceIntegrationModule, ModuleIdentity 
                 album = attrs.string("albumName"),
                 durationMs = (attrs["durationInMillis"] as? JsonPrimitive)?.longOrNull,
                 isrc = attrs.string("isrc"),
+                explicit = when (attrs.string("contentRating")?.lowercase()) {
+                    "explicit" -> true
+                    "clean" -> false
+                    else -> null
+                },
             )
             val s = TrackMatcher.score(query, candidate)
             if (s > bestScore) {
@@ -1364,6 +1369,11 @@ class AppleMusicModule : SourceModule, ServiceIntegrationModule, ModuleIdentity 
             album = a.string("albumName"),
             durationMs = (a["durationInMillis"] as? JsonPrimitive)?.longOrNull,
             isrc = a.string("isrc"),
+            explicit = when (a.string("contentRating")?.lowercase()) {
+                "explicit" -> true
+                "clean" -> false
+                else -> null
+            },
         )
     }
 

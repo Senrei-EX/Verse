@@ -43,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadService
 import coil3.compose.AsyncImage
 import com.mochyy.mochymusic.LocalDownloadUtil
@@ -106,12 +108,26 @@ fun VerseTopBarDownloadButton(
 ) {
     val downloadUtil = LocalDownloadUtil.current
     val batch by downloadUtil.batch.collectAsState()
-    val visible = VerseDownloadBadgeTracker.isVisible(batch)
+    val allDownloads by downloadUtil.downloads.collectAsState()
+    val activeDownloads = remember(allDownloads) {
+        allDownloads.values.filter {
+            it.state == Download.STATE_QUEUED ||
+                it.state == Download.STATE_DOWNLOADING ||
+                it.state == Download.STATE_RESTARTING
+        }
+    }
+    val hasActiveInManager = activeDownloads.isNotEmpty()
+    val busy = batch.isRunning || hasActiveInManager
+    val visible = hasActiveInManager || VerseDownloadBadgeTracker.isVisible(batch)
     val failedCount = batch.items.count { it.state == TransferState.Failed }
-    val busy = batch.isRunning
+    val targetProgress = when {
+        batch.isRunning -> batch.fraction
+        hasActiveInManager -> activeDownloads.map { (it.percentDownloaded.coerceAtLeast(0f) / 100f).coerceIn(0f, 1f) }.average().toFloat()
+        else -> 1f
+    }
 
     val animatedProgress by animateFloatAsState(
-        targetValue = if (busy) batch.fraction else 1f,
+        targetValue = targetProgress,
         animationSpec = tween(300),
         label = "verseDownloadRingProgress",
     )

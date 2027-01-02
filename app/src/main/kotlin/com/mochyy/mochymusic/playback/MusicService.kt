@@ -637,9 +637,15 @@ class MusicService :
     /** stream info's "force change": stops, asks the picked provider up to 20 times, then reloads from it */
     val providerSwitch by lazy { ProviderSwitch({ scope }, ProviderSwitchHost()) }
 
+    fun isSongDownloaded(mediaId: String?): Boolean {
+        if (mediaId.isNullOrBlank()) return false
+        return _playingFrom.value[mediaId]?.providerId == PlayingFrom.Downloads || isFullyDownloaded(mediaId)
+    }
+
     /** Cycles playback directly to the next usable stream provider in the order. */
     fun switchToNextProvider(): String? {
         val mediaId = player.currentMediaItem?.mediaId ?: return null
+        if (isSongDownloaded(mediaId)) return null
         val usable = sourceModules.order.value.filter { sourceModules.isUsableForStream(it) }
         if (usable.size < 2) return null
         val currentId = _playingFrom.value[mediaId]?.providerId
@@ -5171,7 +5177,7 @@ class MusicService :
                         // a better copy loads as it was found, and what plays where is only said once it's heard
                         preResolved?.take(mediaId)?.let { return@fetch it }
                         val forced = forcedRoutes.containsKey(mediaId)
-                        ((if (forced) null else deviceStream(mediaItem) ?: preloader.takeStream(mediaId, onlySaved = fastStartAllowed() && canFastStart(recentFailures(mediaId)))?.let { moduleStream(mediaId, it.module, it.stream) }) ?: routeStream(mediaId)).also { stream ->
+                        ((if (forced && !isFullyDownloaded(mediaId)) null else deviceStream(mediaItem) ?: preloader.takeStream(mediaId, onlySaved = fastStartAllowed() && canFastStart(recentFailures(mediaId)))?.let { moduleStream(mediaId, it.module, it.stream) }) ?: routeStream(mediaId)).also { stream ->
                             if (stream != null) playingStreams[mediaId] = stream else playingStreams.remove(mediaId)
                         }
                     },
@@ -6416,6 +6422,12 @@ class MusicService :
 
     // the first provider in the order that is on, hasn't failed on this song and has it, null hands it to the backend and none left throws
     private suspend fun routeStream(mediaId: String): com.mochyy.mochymusic.playback.custom.CustomStreamResult? {
+        // downloaded songs always play straight from disk even while online
+        if (!mediaId.startsWith("LOCAL_") && isFullyDownloaded(mediaId)) {
+            forcedRoutes.remove(mediaId)
+            notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label)))
+            return null
+        }
         // offline no provider is asked, the song plays if cached and is skipped if not
         if (com.mochyy.mochymusic.utils.OfflineMode.isOn) {
             when {
@@ -6749,6 +6761,7 @@ class MusicService :
 
     /** the song as a module looks for it: its saved row, or the queue's own copy for a song played straight from search that isn't saved yet */
     private suspend fun trackQueryOf(mediaId: String): com.mochyy.mochymusic.module.TrackQuery? {
+        val hideExplicit = dataStore.get(HideExplicitKey, false)
         database.song(mediaId).first()?.let {
             return com.mochyy.mochymusic.module.TrackQuery(
                 title = it.song.title,
@@ -6756,6 +6769,8 @@ class MusicService :
                 album = it.song.albumName ?: it.album?.title,
                 durationMs = it.song.duration.takeIf { d -> d > 0 }?.times(1000L),
                 videoId = com.mochyy.mochymusic.utils.youtubeIdOrNull(mediaId),
+                explicit = it.song.explicit.takeIf { e -> e },
+                hideExplicit = hideExplicit,
             )
         }
         // only the youtube path saves a new song, so without this every module was passed over for it
@@ -6766,6 +6781,8 @@ class MusicService :
             album = queued.album?.title,
             durationMs = queued.duration.takeIf { it > 0 }?.times(1000L),
             videoId = com.mochyy.mochymusic.utils.youtubeIdOrNull(mediaId),
+            explicit = queued.explicit.takeIf { e -> e },
+            hideExplicit = hideExplicit,
         )
     }
 

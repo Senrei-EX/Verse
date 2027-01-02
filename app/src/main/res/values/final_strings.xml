@@ -444,4 +444,7 @@
     <string name="ps_verse_bg_mesh_short">Mesh</string>
     <string name="ps_verse_bg_blur_short">Blur</string>
     <string name="ps_verse_bg_black_short">OLED</string>
+    <!-- Verse v1.2.3 downloaded lock & lyrics switcher -->
+    <string name="verse_playing_downloaded_copy">Playing downloaded copy</string>
+    <string name="verse_lyrics_switch_source">Lyrics source</string>
 </resources>

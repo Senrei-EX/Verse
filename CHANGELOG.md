@@ -2,6 +2,23 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. All `1.x` releases carry codename **Abstergo**.
 
+## [v1.2.3] — Abstergo
+
+### Verse Signature Player
+- **Precise scrubber seeking**: fixed stale gesture closure inside `BitChordThinSlider` that froze seek duration math after the first song, and added a brief pending-seek hold with release haptic feedback.
+- **Tighter cover spacing**: brought `1:1 Square` and `Rounded Card` covers closer to the song title in portrait mode while keeping the entire bottom section (title through output caption) at its exact vertical position.
+- **Up Next pill at 75%**: previews the next track once playback reaches 75% of song duration instead of only the final 15 seconds.
+
+### Lyrics
+- **1-tap lyrics source switcher**: added a compact provider pill (`<Provider> ▾` / `Lyrics source ▾`) in the bottom-left corner of fullscreen lyrics, aligned with the bottom-right controls and auto-hiding in immersive scroll mode.
+
+### Sources & Offline Playback
+- **Explicit over Clean matching**: parses explicit metadata across Monochrome, Web modules, Spotify, and Apple Music and prefers Explicit/original editions over Clean/Censored/Radio Edit versions (automatically inverted when *Hide explicit* is enabled).
+- **Downloaded songs play offline & lock source picker**: prioritizes fully downloaded copies even while online, hides *Force change* and provider search in Stream Info for downloads, and shows a `"Playing downloaded copy"` toast on badge long-press.
+
+### Downloads
+- **Honest, live progress everywhere**: synced Home's top-bar download ring directly with `downloadUtil.downloads` so active downloads never show a false checkmark, added live percentage and queued labels to the player's download card, and upgraded Android's download notification bar to display percentage alongside the progress bar.
+
 ## [v1.2.2] — Abstergo
 
 ### Verse Signature Player

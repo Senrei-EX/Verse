@@ -52,18 +52,26 @@ class ExoDownloadService : DownloadService(
     override fun getForegroundNotification(
         downloads: MutableList<Download>,
         notMetRequirements: Int
-    ): Notification =
-        Notification.Builder.recoverBuilder(
+    ): Notification {
+        val activePercents = downloads.mapNotNull { d -> d.percentDownloaded.takeIf { it >= 0f } }
+        val avgPct = if (activePercents.isNotEmpty()) activePercents.average().toInt().coerceIn(0, 100) else null
+        val baseLabel = if (downloads.size == 1) {
+            Util.fromUtf8Bytes(downloads[0].request.data).ifBlank { getString(R.string.downloading) }
+        } else {
+            resources.getQuantityString(R.plurals.n_song, downloads.size, downloads.size)
+        }
+        val message = if (avgPct != null) "$baseLabel · $avgPct%" else baseLabel
+        return Notification.Builder.recoverBuilder(
             this, downloadUtil.downloadNotificationHelper.buildProgressNotification(
                 this,
                 R.drawable.download,
                 null,
-                if (downloads.size == 1) Util.fromUtf8Bytes(downloads[0].request.data)
-                else resources.getQuantityString(R.plurals.n_song, downloads.size, downloads.size),
+                message,
                 downloads,
                 notMetRequirements
             )
-        ).addAction(
+        ).setProgress(100, avgPct ?: 0, avgPct == null)
+        .addAction(
             Notification.Action.Builder(
                 Icon.createWithResource(this, R.drawable.close),
                 getString(android.R.string.cancel),
@@ -77,6 +85,7 @@ class ExoDownloadService : DownloadService(
                 )
             ).build()
         ).build()
+    }
 
     class TerminalStateNotificationHelper(
         private val context: Context,

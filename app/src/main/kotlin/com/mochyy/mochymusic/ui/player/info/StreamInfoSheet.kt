@@ -248,7 +248,7 @@ private fun ProviderRow(
                         onClick = { runCatching { uriHandler.openUri(com.mochyy.mochymusic.module.monochrome.MonochromeModule.DonateUrl) } },
                     )
                 }
-                if (hasProviders || from.providerId != PlayingFrom.Device) {
+                if (from.providerId != PlayingFrom.Downloads && (hasProviders || from.providerId != PlayingFrom.Device)) {
                     InfoPill(text = stringResource(R.string.pc_info_force_change), filled = true, onClick = onForce)
                     InfoCircleIconButton(
                         iconRes = R.drawable.search_outline,

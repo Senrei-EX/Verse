@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import coil3.compose.AsyncImage
@@ -133,6 +134,18 @@ fun PlayerActionMenu(
     val download by remember(downloadUtil, songId) {
         if (songId != null) downloadUtil.getDownload(songId) else flowOf(null)
     }.collectAsState(initial = null)
+    var liveDownloadProgress by remember(songId) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(songId, download?.state) {
+        val st = download?.state
+        if (songId == null || (st != Download.STATE_DOWNLOADING && st != Download.STATE_QUEUED && st != Download.STATE_RESTARTING)) {
+            liveDownloadProgress = null
+            return@LaunchedEffect
+        }
+        while (true) {
+            liveDownloadProgress = downloadUtil.currentDownloadProgress(songId)
+            kotlinx.coroutines.delay(500L)
+        }
+    }
     val librarySong by remember(database, songId) { database.song(songId) }.collectAsState(initial = null)
     // only a song autoplay picked is ours to stop recommending, a song you chose yourself stays as it is
     val queue by playerConnection.queueSnapshot.collectAsState()
@@ -194,6 +207,7 @@ fun PlayerActionMenu(
                     SheetActionCardRow {
                         if (currentMetadata?.id?.startsWith("LOCAL_") != true) SheetDownloadCard(
                             downloadState = download?.state,
+                            progress = liveDownloadProgress,
                             onDownload = {
                                 currentMetadata?.let { metadata ->
                                     database.transaction { insert(metadata) }
@@ -416,6 +430,7 @@ fun PlayerActionMenu(
                     // a song imported from the phone is already a file here; downloading it only looked it up online by name
                     if (currentMetadata?.id?.startsWith("LOCAL_") != true) SheetDownloadCard(
                         downloadState = download?.state,
+                        progress = liveDownloadProgress,
                         onDownload = {
                             currentMetadata?.let { metadata ->
                                 // the song has to be in the database for the download to be listed and played back from there

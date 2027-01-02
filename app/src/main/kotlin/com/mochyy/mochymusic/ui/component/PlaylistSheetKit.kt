@@ -556,6 +556,7 @@ internal fun SheetDownloadCard(
     onDownload: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    progress: Float? = null,
 ) {
     when (downloadState) {
         Download.STATE_COMPLETED -> SheetActionCard(
@@ -564,18 +565,36 @@ internal fun SheetDownloadCard(
             onClick = onRemove,
             modifier = modifier,
         )
-        Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> SheetActionCard(
-            icon = {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(24.dp),
-                )
-            },
-            title = stringResource(R.string.downloading),
-            onClick = onRemove,
-            modifier = modifier,
-        )
+        Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING -> {
+            val pct = progress?.let { (it * 100f).toInt().coerceIn(0, 100) }
+            val label = when {
+                downloadState == Download.STATE_QUEUED -> stringResource(R.string.verse_dl_queued)
+                pct != null && pct > 0 -> stringResource(R.string.verse_dl_progress, pct)
+                else -> stringResource(R.string.downloading)
+            }
+            SheetActionCard(
+                icon = {
+                    if (pct != null && pct > 0 && downloadState == Download.STATE_DOWNLOADING) {
+                        CircularProgressIndicator(
+                            progress = { progress.coerceIn(0.02f, 1f) },
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.22f),
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                },
+                title = label,
+                onClick = onRemove,
+                modifier = modifier,
+            )
+        }
         else -> SheetActionCard(
             icon = R.drawable.download,
             title = stringResource(R.string.action_download),
