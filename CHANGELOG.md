@@ -2,6 +2,12 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.0.2-hotfix] — Animus
+
+### Player Gestures
+- **Fixed swipe-down stalling on Verse Signature**: kept the vertical hold-and-drag gesture active past 90% sheet progress (and moved it ahead of layout clipping) so swiping or holding down from the player smoothly collapses to the Mini Player in a single gesture instead of stalling near the top.
+- **Added drag interruption cleanup**: wrapped vertical header drag handlers in `try/finally` across the player, Fullscreen Lyrics, and Queue so interactive drag state can never get stuck if interrupted.
+
 ## [v2.0.2] — Animus
 
 ### Player Gestures
