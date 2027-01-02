@@ -33,7 +33,7 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.senrei.verse"
         minSdk = 24
         targetSdk = 37
-        versionCode = 24
+        versionCode = 25
         versionName = "2.0.2-hotfix"
         buildConfigField("String", "VERSION_CODENAME", "\"Animus\"")
 
