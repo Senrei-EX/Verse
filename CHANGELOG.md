@@ -21,6 +21,9 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 - **Logo-only fullscreen lyrics buttons**: converted the top-right **Live Sync** pill and bottom-left **Lyrics Source** pill to crisp icon-only circular buttons matching the bottom-right controls.
 - **Apple-tier audio quality badges**: added official **Dolby Double-D** (`ic_dolby_double_d.xml`) alongside the official Apple Lossless wave (`ic_bitchord_lossless.xml`), tiered display (`Hi-Res Lossless`, `Lossless`, `Dolby Atmos`, `Dolby Audio`, and clean icon-free typography for `OPUS / AAC / HE-AAC / VORBIS / MP3`), plus an **Apple / Technical** badge style toggle in *Edit Player*.
 
+### About & Credits
+- **Senrei (`@Senrei-EX`) creator credit**: added a monochrome Creator & Maintainer spotlight card with Senrei's GitHub profile avatar across the Open Hub *About Verse* card (`by Senrei` mini pill), the *About Verse* sheet, and the *About App* sheet (updating the spinning version ring to `VERSE`, pointing links/license/contributors to `Senrei-EX/Verse`, and preserving upstream credits for *Mochy Music* and *BitChord*).
+
 ## [v2.0.0] — Animus
 
 > Introduces codename **Animus** for the `2.x` release series, unifying Verse's Home, Profile, Hub, Settings, and Module Manager experience alongside playback and download fixes.

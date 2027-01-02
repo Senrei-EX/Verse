@@ -134,6 +134,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.LocalAppContentObscured
 import com.mochyy.mochymusic.LocalDatabase
@@ -1830,18 +1833,47 @@ private fun VerseSignatureAboutCard(
                     ),
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.about_verse_credits_hint),
-                    style = TextStyle(
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.52f),
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.about_verse_credits_hint),
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.52f),
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.075f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.13f), CircleShape)
+                            .padding(start = 4.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+                    ) {
+                        SenreiGithubAvatar(size = 18.dp, borderAlpha = 0.22f)
+                        Text(
+                            text = stringResource(R.string.about_verse_by_senrei),
+                            style = TextStyle(
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                letterSpacing = (-0.1).sp,
+                                color = Color.White.copy(alpha = 0.86f),
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1924,6 +1956,45 @@ private fun VerseQuickToggleRow(
         com.mochyy.mochymusic.ui.component.AppSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+private const val SenreiGithubUrl = "https://github.com/Senrei-EX"
+private const val SenreiAvatarUrl = "https://github.com/Senrei-EX.png?size=200"
+
+@Composable
+private fun SenreiGithubAvatar(
+    size: androidx.compose.ui.unit.Dp,
+    borderAlpha: Float = 0.18f,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val request = remember(SenreiAvatarUrl) {
+        ImageRequest.Builder(context)
+            .data(SenreiAvatarUrl)
+            .crossfade(true)
+            .build()
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color(0xFF23252E))
+            .border(0.75.dp, Color.White.copy(alpha = borderAlpha), CircleShape),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_mochy_mark),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.35f),
+            modifier = Modifier.size(size * 0.48f),
+        )
+        AsyncImage(
+            model = request,
+            contentDescription = stringResource(R.string.about_verse_creator_name),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -2097,9 +2168,79 @@ private fun AboutVerseSheetContent() {
             AboutSpecChip(stringResource(R.string.about_verse_spec_gpl), Modifier.weight(1f))
         }
 
+        // 2.5 Creator & Maintainer Spotlight Card
+        val creatorInteraction = remember { MutableInteractionSource() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = stageModifier(0.22f, 0.77f)
+                .fillMaxWidth()
+                .tactilePressScale(creatorInteraction)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF18181C))
+                .border(0.75.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(22.dp))
+                .clickable(interactionSource = creatorInteraction, indication = RemoteFocus) {
+                    context.openDevUrl(SenreiGithubUrl)
+                }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            SenreiGithubAvatar(size = 46.dp, borderAlpha = 0.20f)
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.about_verse_creator_name),
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        letterSpacing = (-0.3).sp,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.085f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.about_verse_creator_badge),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.4.sp,
+                            color = Color.White.copy(alpha = 0.82f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.about_verse_creator_role),
+                    fontFamily = InterFontFamily,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = Color.White.copy(alpha = 0.60f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "\u2197",
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                color = Color.White.copy(alpha = 0.46f),
+            )
+        }
+
         // 3. Editorial Credits & Active Links Card
         Column(
-            modifier = stageModifier(0.28f, 0.83f)
+            modifier = stageModifier(0.32f, 0.87f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(Color(0xFF18181C))
@@ -2134,7 +2275,7 @@ private fun AboutVerseSheetContent() {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = stageModifier(0.42f, 1.0f)
+            modifier = stageModifier(0.44f, 1.0f)
                 .fillMaxWidth()
                 .tactilePressScale(copyInteraction)
                 .clip(RoundedCornerShape(16.dp))

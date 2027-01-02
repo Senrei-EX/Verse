@@ -73,14 +73,6 @@ import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 
 @Immutable
-private data class LeadDevEntry(
-    val name: String,
-    val githubUser: String,
-    val devSpaceIndex: Int,
-    @DrawableRes val fallbackAvatar: Int,
-)
-
-@Immutable
 private data class CreditEntry(
     val name: String,
     val subtitle: String,
@@ -111,24 +103,25 @@ private data class ContributorEntry(
     val profileUrl: String,
 )
 
-private val LeadDevs =
-    listOf(
-        LeadDevEntry(
-            name = "Roo",
-            githubUser = "realidkroo",
-            devSpaceIndex = 0,
-            fallbackAvatar = R.drawable.frame_51_3,
-        ),
-        LeadDevEntry(
-            name = "key",
-            githubUser = "realkeichi",
-            devSpaceIndex = 1,
-            fallbackAvatar = R.drawable.dev_keycii,
-        ),
-    )
+private const val VerseGithubOwner = "Senrei-EX"
+private const val VerseGithubRepo = "Verse"
+private const val VerseGithubRepoUrl = "https://github.com/$VerseGithubOwner/$VerseGithubRepo"
+private const val SenreiGithubUrl = "https://github.com/$VerseGithubOwner"
 
 private val BaseCredits =
     listOf(
+        CreditEntry(
+            name = "Roo",
+            subtitle = "Mochy Music · core player engine, themes & audio pipeline",
+            githubUser = "realidkroo",
+            url = "https://github.com/realidkroo/Mochy-Music",
+        ),
+        CreditEntry(
+            name = "TeamBitChord",
+            subtitle = "BitChord · Apple Music-inspired player skin & MP4 tagger",
+            githubUser = "TeamBitChord",
+            url = "https://github.com/TeamBitChord/BitChord",
+        ),
         CreditEntry(
             name = "vivizzz007",
             subtitle = "Vivimusic dev, The base of this app",
@@ -145,6 +138,12 @@ private val BaseCredits =
 
 private val MoreCredits =
     listOf(
+        CreditEntry(
+            name = "key",
+            subtitle = "Mochy Music · co-developer & design",
+            githubUser = "realkeichi",
+            url = "https://github.com/realkeichi",
+        ),
         CreditEntry(
             name = "maxrave-dev",
             subtitle = "SimpMusic · lyrics API provider",
@@ -217,8 +216,15 @@ private val Licenses =
     listOf(
         LicenseEntry(
             tag = "GPL-3.0 · Offline",
-            title = "Mochy Music · GNU General Public License v3.0",
+            title = "Verse · GNU General Public License v3.0",
             subtitle = "Free and open source software, full license bundled offline",
+            url = "$VerseGithubRepoUrl/blob/main/LICENSE",
+            assetPath = Gpl3Asset,
+        ),
+        LicenseEntry(
+            tag = "GPL-3.0 · Offline",
+            title = "Mochy Music · GNU General Public License v3.0",
+            subtitle = "Upstream base project, full license bundled offline",
             url = "$GithubRepoUrl/blob/main/LICENSE",
             assetPath = Gpl3Asset,
         ),
@@ -382,6 +388,11 @@ private val ExtraContributors =
 private val FallbackContributors =
     listOf(
         ContributorEntry(
+            login = VerseGithubOwner,
+            avatarUrl = githubAvatarUrl(VerseGithubOwner),
+            profileUrl = SenreiGithubUrl,
+        ),
+        ContributorEntry(
             login = "realidkroo",
             avatarUrl = githubAvatarUrl("realidkroo"),
             profileUrl = "https://github.com/realidkroo",
@@ -404,7 +415,7 @@ private suspend fun fetchContributors(): List<ContributorEntry> {
     cachedContributors?.let { return it }
     return withContext(Dispatchers.IO) {
         runCatching {
-            val url = URL("https://api.github.com/repos/$GithubOwner/$GithubRepo/contributors?per_page=30")
+            val url = URL("https://api.github.com/repos/$VerseGithubOwner/$VerseGithubRepo/contributors?per_page=30")
             val conn =
                 (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 8_000
@@ -489,7 +500,7 @@ private fun ColumnScope.AboutSheetContent(
     Box(Modifier.fillMaxWidth()) {
         // zero-size layout places the spinning ring behind the top icon without pushing the column down
         VersionRing(
-            text = "MOCHY $installed",
+            text = "VERSE $installed",
             scrollProgress = { scrollState.value / ringScrollRangePx },
             modifier =
                 Modifier
@@ -579,12 +590,12 @@ private fun ColumnScope.AboutSheetContent(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AboutPillRow(
                     text = stringResource(R.string.about_github),
-                    onClick = { context.openUrl(GithubRepoUrl) },
+                    onClick = { context.openUrl(VerseGithubRepoUrl) },
                 )
             }
 
             Spacer(Modifier.height(18.dp))
-            SectionHeader(stringResource(R.string.about_meet_lead_dev))
+            SectionHeader(stringResource(R.string.about_creator_maintainer))
             Spacer(Modifier.height(8.dp))
             Column(
                 modifier =
@@ -594,16 +605,14 @@ private fun ColumnScope.AboutSheetContent(
                         .background(MenuRowSurface)
                         .padding(vertical = 6.dp),
             ) {
-                LeadDevs.forEach { dev ->
-                    PersonRow(
-                        name = dev.name,
-                        subtitle = null,
-                        avatarUrl = githubAvatarUrl(dev.githubUser),
-                        fallbackRes = dev.fallbackAvatar,
-                        showArrow = true,
-                        onClick = { onOpenDevSpace(dev.devSpaceIndex) },
-                    )
-                }
+                PersonRow(
+                    name = stringResource(R.string.about_verse_creator_name),
+                    subtitle = stringResource(R.string.about_verse_creator_role),
+                    avatarUrl = githubAvatarUrl(VerseGithubOwner),
+                    fallbackRes = R.drawable.ic_mochy_mark,
+                    showArrow = true,
+                    onClick = { context.openUrl(SenreiGithubUrl) },
+                )
             }
 
             Spacer(Modifier.height(18.dp))
@@ -643,7 +652,7 @@ private fun ColumnScope.AboutSheetContent(
                     tag = "GPL-3.0",
                     title = offlineGplTitle,
                     subtitle = stringResource(R.string.about_license_offline_subtitle),
-                    url = "$GithubRepoUrl/blob/main/LICENSE",
+                    url = "$VerseGithubRepoUrl/blob/main/LICENSE",
                     assetPath = Gpl3Asset,
                 )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1122,12 +1131,13 @@ private fun GithubAvatar(
                 .build()
         }
     val fallback = fallbackRes?.let { painterResource(it) }
+    val bgColor = if (fallbackRes == R.drawable.ic_mochy_mark) Color(0xFF23252E) else Color(0xFFD9D9D9)
     Box(
         modifier =
             modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(Color(0xFFD9D9D9)),
+                .background(bgColor),
     ) {
         AsyncImage(
             model = request,
