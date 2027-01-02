@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +68,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.constants.VerseSmartQueueKey
 import com.mochyy.mochymusic.modules.browser.ModuleFeed
 import com.mochyy.mochymusic.ui.component.SettingsHighlight
 import com.mochyy.mochymusic.ui.component.containerTransformSource
@@ -77,10 +81,12 @@ import com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserRoute
 import com.mochyy.mochymusic.ui.screens.settings.modules.ModuleSettingsGridPages
 import com.mochyy.mochymusic.ui.screens.settings.modules.ModulesRoute
 import com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute
+import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.ui.theme.LookShapes
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.theme.squarable
+import com.mochyy.mochymusic.utils.rememberPreference
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -166,6 +172,7 @@ internal fun LazyListScope.settingsGridItems(
     }
 
     item(key = "grid_audio", contentType = "grid_audio") {
+        val smartQueueOn by rememberPreference(VerseSmartQueueKey, true)
         Column(modifier = itemModifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             SettingsGridSectionTitle(
                 text = stringResource(R.string.settings_grid_section_audio),
@@ -191,6 +198,7 @@ internal fun LazyListScope.settingsGridItems(
                         selected = selected == PlaybackSettingsRoute,
                         transformKey = if (enableExpandTransform) settingsCardTransformKey(PlaybackSettingsRoute) else null,
                         onClick = { openFromGridCard(PlaybackSettingsRoute) },
+                        microStatus = if (smartQueueOn) "Smart Q" else null,
                         modifier = Modifier.weight(1f),
                         artwork = { PlaybackCardArtwork() },
                     )
@@ -240,7 +248,7 @@ internal fun LazyListScope.settingsGridItems(
                 artwork = { NowPlayingCardArtwork() },
             )
             SettingsGridCard(
-                title = stringResource(R.string.app_manager),
+                title = stringResource(R.string.app_nodes),
                 iconRes = R.drawable.network_node,
                 selected = selected == AppManagerRoute,
                 transformKey = if (enableExpandTransform) settingsCardTransformKey(AppManagerRoute) else null,
@@ -278,6 +286,7 @@ internal fun LazyListScope.settingsGridItems(
     }
 
     item(key = "grid_integrations", contentType = "grid_integrations") {
+        val activeModuleCount = rememberActiveModuleCount()
         Column(modifier = itemModifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             SettingsGridSectionTitle(
                 text = stringResource(R.string.settings_grid_section_integrations_module),
@@ -301,6 +310,7 @@ internal fun LazyListScope.settingsGridItems(
                     selected = selected == ModulesRoute,
                     transformKey = if (enableExpandTransform) settingsCardTransformKey(ModulesRoute) else null,
                     onClick = { openFromGridCard(ModulesRoute) },
+                    microStatus = if (activeModuleCount > 0) "$activeModuleCount active" else null,
                     modifier = Modifier.weight(1f),
                     artwork = { ModuleManagerCardArtwork() },
                 )
@@ -332,17 +342,7 @@ internal fun LazyListScope.settingsGridItems(
                     transformKey = if (enableExpandTransform) settingsCardTransformKey(ModuleBrowserRoute) else null,
                     onClick = { openFromGridCard(ModuleBrowserRoute) },
                     modifier = Modifier.fillMaxWidth(),
-                    artwork = {
-                        Image(
-                            painter = rememberResourcePainter(R.drawable.mochy_discord),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 18.dp, top = 8.dp)
-                                .fillMaxHeight(),
-                        )
-                    },
+                    artwork = { ModuleStoreCardArtwork() },
                 )
             }
 
@@ -365,6 +365,7 @@ internal fun LazyListScope.settingsGridItems(
                 selected = selected == StorageRoute,
                 transformKey = if (enableExpandTransform) settingsCardTransformKey(StorageRoute) else null,
                 onClick = { openFromGridCard(StorageRoute) },
+                microStatus = "Backup · Scan",
                 modifier = Modifier.fillMaxWidth(),
                 artwork = { StorageCardArtwork() },
             )
@@ -537,17 +538,7 @@ internal fun SettingsGridContent(
                     transformKey = if (enableExpandTransform) settingsCardTransformKey(ModuleBrowserRoute) else null,
                     onClick = { openFromGridCard(ModuleBrowserRoute) },
                     modifier = Modifier.fillMaxWidth(),
-                    artwork = {
-                        Image(
-                            painter = rememberResourcePainter(R.drawable.mochy_discord),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 18.dp, top = 8.dp)
-                                .fillMaxHeight(),
-                        )
-                    },
+                    artwork = { ModuleStoreCardArtwork() },
                 )
             }
 
@@ -568,6 +559,7 @@ internal fun SettingsGridContent(
             selected = selected == StorageRoute,
             transformKey = if (enableExpandTransform) settingsCardTransformKey(StorageRoute) else null,
             onClick = { openFromGridCard(StorageRoute) },
+            microStatus = "Backup · Scan",
             modifier = Modifier.fillMaxWidth(),
             artwork = { StorageCardArtwork() },
         )
@@ -664,13 +656,26 @@ internal fun SettingsGridCard(
     transformKey: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    microStatus: String? = null,
     artwork: @Composable BoxScope.() -> Unit,
 ) {
     val haptics = com.mochyy.mochymusic.ui.component.LocalMochyHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+        label = "settingsGridCardScale",
+    )
     val bgColor = if (selected) SettingsGridCardSelectedColor else SettingsGridCardColor
+    val borderColor = if (selected) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.07f)
     Box(
         modifier = modifier
             .height(SettingsCardHeight)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .then(
                 if (transformKey != null) {
                     Modifier.containerTransformSource(
@@ -683,19 +688,34 @@ internal fun SettingsGridCard(
             )
             .clip(SettingsGridCardShape)
             .background(bgColor)
-            .then(
-                if (selected) {
-                    Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), SettingsGridCardShape)
-                } else {
-                    Modifier
-                },
-            )
-            .clickable {
+            .border(0.75.dp, borderColor, SettingsGridCardShape)
+            .clickable(interactionSource = interaction, indication = null) {
                 haptics.play(com.mochyy.mochymusic.ui.component.HapticCue.TAP)
                 onClick()
             },
     ) {
         artwork()
+        if (!microStatus.isNullOrBlank()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 12.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.09f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = microStatus,
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    color = Color.White.copy(alpha = 0.65f),
+                    maxLines = 1,
+                )
+            }
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -720,6 +740,56 @@ internal fun SettingsGridCard(
             )
         }
     }
+}
+
+@Composable
+private fun rememberActiveModuleCount(): Int {
+    val context = LocalContext.current
+    val registry = remember(context) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            com.mochyy.mochymusic.di.ModulesEntryPoint::class.java,
+        ).moduleRegistry()
+    }
+    val entries by registry.entries.collectAsState()
+    return remember(entries) { entries.count { it.enabled } }
+}
+
+@Composable
+private fun BoxScope.ModuleStoreCardArtwork() {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .drawWithCache {
+                val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val lineColor = Color.White.copy(alpha = 0.22f)
+                val accentFill = Color.White.copy(alpha = 0.14f)
+                val w = size.width
+                val h = size.height
+                val tri = roundedTrianglePath(
+                    Offset(w - 142.dp.toPx(), h - 18.dp.toPx()),
+                    Offset(w - 114.dp.toPx(), h - 62.dp.toPx()),
+                    Offset(w - 86.dp.toPx(), h - 18.dp.toPx()),
+                    radius = 5.dp.toPx(),
+                )
+                val sqSize = 34.dp.toPx()
+                val sqTopLeft = Offset(w - 76.dp.toPx(), h - 56.dp.toPx())
+                val sqCorner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                val circCenter = Offset(w - 22.dp.toPx(), h - 39.dp.toPx())
+                val circR = 17.dp.toPx()
+                onDrawBehind {
+                    drawPath(path = tri, color = lineColor, style = stroke)
+                    drawCircle(color = accentFill, radius = 4.dp.toPx(), center = Offset(w - 114.dp.toPx(), h - 34.dp.toPx()))
+                    drawRoundRect(color = lineColor, topLeft = sqTopLeft, size = Size(sqSize, sqSize), cornerRadius = sqCorner, style = stroke)
+                    val cx = sqTopLeft.x + sqSize / 2f
+                    val cy = sqTopLeft.y + sqSize / 2f
+                    val arm = 6.dp.toPx()
+                    drawLine(lineColor, Offset(cx - arm, cy), Offset(cx + arm, cy), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                    drawLine(lineColor, Offset(cx, cy - arm), Offset(cx, cy + arm), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                    drawCircle(color = lineColor, radius = circR, center = circCenter, style = stroke)
+                }
+            },
+    )
 }
 
 @Composable

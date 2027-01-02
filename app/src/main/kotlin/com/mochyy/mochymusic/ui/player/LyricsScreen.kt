@@ -598,18 +598,22 @@ fun LyricsScreen(
             Spacer(modifier = Modifier.weight(1f))
 
             if (!unsynced && songIdForSync != null) {
-                androidx.compose.material3.Text(
-                    text = stringResource(R.string.verse_lyrics_sync_live),
-                    color = if (showLiveSync) Color.Black else Color.White.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .size(36.dp)
                         .graphicsLayer { alpha = (1f - immersion.value).coerceIn(0f, 1f) }
                         .clip(CircleShape)
                         .background(if (showLiveSync) Color.White else Color.White.copy(alpha = 0.14f))
-                        .clickable { showLiveSync = !showLiveSync }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                )
+                        .clickable { showLiveSync = !showLiveSync },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.sync),
+                        contentDescription = stringResource(R.string.verse_lyrics_sync_live),
+                        tint = if (showLiveSync) Color.Black else Color.White.copy(alpha = 0.90f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
 

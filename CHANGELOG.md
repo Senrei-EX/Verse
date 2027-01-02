@@ -12,6 +12,15 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 - **Session-cached YouTube global plays**: lazily fetches and caches YouTube `viewCount` via `CatalogBackend.getMediaInfo` for Artist Top Songs and Album tracks (e.g. `45.2M plays`), with safe concurrency and offline skip.
 - **Dedicated Personal Listening Strip & track badges**: shows a frosted ambient-glass *Your listening* / *You played this* strip (with local headphones icon, play count, listening duration, and `Local` pill) plus compact `×` play count badges on played tracks — automatically hidden when unplayed (`0 plays`).
 
+### Profile Popup & Settings
+- **Monochrome dot-grid Profile Popup**: restored the compact `256dp` architectural dot-grid hero card matching the Hub (clean avatar with silent 1-tap edit, zero sticker/glow clutter), 2 tactile primary tiles (*Edit Home / Edit Profile*, *Settings*), and 1 slim row of monochrome pills (*Stats*, inverted *Offline*).
+- **Restored Illustrated Bento Settings + Hardware Deck**: brought back Mochy's custom Canvas-illustrated Bento Grid (`SettingsGridView.kt`) with card-expand transitions, Grid/List switcher, hairline borders, tactile press-scale, live monochrome micro-status pills (`Smart Q`, active modules, `Backup · Scan`), geometric line-art replacing the mascot on *Module Store*, and a single slim monochrome **Hardware Deck** quick strip (*Offline · Smart Queue · Auto-Export · Rotate*).
+
+### Verse Signature Player & Fullscreen Lyrics
+- **Dual-Seam-Locked `1:1 Square` & Optical Center `Rounded Card`**: fixed top/bottom color clashing on `1:1 Square` by extracting an un-mirrored `topEdge` strip alongside the bottom-locked mesh row, added 17-stop smoothstep S-curve dissolves top (`0→16%`) and bottom (`76→100%`), and balanced both `1:1 Square` and `Rounded Card` (`22dp` gutter) with optical vertical centering (`BiasAlignment(0f, 0.18f)`) without moving bottom controls.
+- **Logo-only fullscreen lyrics buttons**: converted the top-right **Live Sync** pill and bottom-left **Lyrics Source** pill to crisp icon-only circular buttons matching the bottom-right controls.
+- **Apple-tier audio quality badges**: added official **Dolby Double-D** (`ic_dolby_double_d.xml`) alongside the official Apple Lossless wave (`ic_bitchord_lossless.xml`), tiered display (`Hi-Res Lossless`, `Lossless`, `Dolby Atmos`, `Dolby Audio`, and clean icon-free typography for `OPUS / AAC / HE-AAC / VORBIS / MP3`), plus an **Apple / Technical** badge style toggle in *Edit Player*.
+
 ## [v2.0.0] — Animus
 
 > Introduces codename **Animus** for the `2.x` release series, unifying Verse's Home, Profile, Hub, Settings, and Module Manager experience alongside playback and download fixes.

@@ -889,6 +889,8 @@ val BitChordLikeIconKey = stringPreferencesKey("bitchordLikeIcon")
 val BitChordVibrantChromeKey = booleanPreferencesKey("bitchordVibrantChrome")
 val BitChordShowVolumeBarKey = booleanPreferencesKey("bitchordShowVolumeBar")
 val BitChordShowQualityBadgeKey = booleanPreferencesKey("bitchordShowQualityBadge")
+enum class BitChordBadgeStyle { APPLE, TECHNICAL }
+val BitChordBadgeStyleKey = stringPreferencesKey("bitchordBadgeStyle")
 val BitChordShowOutputNameKey = booleanPreferencesKey("bitchordShowOutputName")
 val BitChordShowTotalDurationKey = booleanPreferencesKey("bitchordShowTotalDuration")
 enum class BitChordSwipeUpAction { LYRICS, QUEUE, STREAM_INFO, OFF }

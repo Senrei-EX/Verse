@@ -17,6 +17,7 @@ import com.mochyy.mochymusic.constants.BitChordHandleStyleKey
 import com.mochyy.mochymusic.constants.BitChordLikeIconKey
 import com.mochyy.mochymusic.constants.BitChordLyricLinesKey
 import com.mochyy.mochymusic.constants.BitChordShowOutputNameKey
+import com.mochyy.mochymusic.constants.BitChordBadgeStyleKey
 import com.mochyy.mochymusic.constants.BitChordShowQualityBadgeKey
 import com.mochyy.mochymusic.constants.BitChordShowTotalDurationKey
 import com.mochyy.mochymusic.constants.BitChordShowVolumeBarKey
@@ -40,6 +41,7 @@ object VerseSettingsBackup {
         BitChordVibrantChromeKey,
         BitChordShowVolumeBarKey,
         BitChordShowQualityBadgeKey,
+    BitChordBadgeStyleKey,
         BitChordShowOutputNameKey,
         BitChordShowTotalDurationKey,
         AutoExportDownloadsKey,

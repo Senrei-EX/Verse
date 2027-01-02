@@ -86,6 +86,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -154,6 +155,8 @@ import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.BitChordBackdropMode
 import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
+import com.mochyy.mochymusic.constants.BitChordBadgeStyle
+import com.mochyy.mochymusic.constants.BitChordBadgeStyleKey
 import com.mochyy.mochymusic.constants.BitChordCoverMode
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
 import com.mochyy.mochymusic.constants.BitChordDoubleTapAction
@@ -182,10 +185,12 @@ import com.mochyy.mochymusic.ui.player.LikeSlot
 import com.mochyy.mochymusic.ui.player.PlayerCanvasPlayback
 import com.mochyy.mochymusic.ui.player.SongCarousel
 import com.mochyy.mochymusic.ui.player.findPlaybackCanvas
+import com.mochyy.mochymusic.ui.player.AudioBadgeIcon
+import com.mochyy.mochymusic.ui.player.AudioBadgeUi
 import com.mochyy.mochymusic.ui.player.larpBadgeText
 import com.mochyy.mochymusic.ui.player.likeButtonTarget
 import com.mochyy.mochymusic.ui.player.rememberLarpMode
-import com.mochyy.mochymusic.ui.player.streamBadgeText
+import com.mochyy.mochymusic.ui.player.resolveAudioBadge
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberDataSaverActive
@@ -278,6 +283,19 @@ private val SmoothstepFadeStops: Array<Pair<Float, Color>> = Array(17) { i ->
     val t = i / 16f
     val smooth = t * t * (3f - 2f * t)
     t to Color.Black.copy(alpha = 1f - smooth)
+}
+
+/** Pre-computed 17-stop smoothstep S-curve stops dissolving both top (0→16%) and bottom (76→100%) edges for 1:1 Square. */
+private val SquareDualSmoothstepStops: Array<Pair<Float, Color>> = Array(34) { i ->
+    if (i <= 16) {
+        val t = i / 16f
+        val s = t * t * (3f - 2f * t)
+        (t * 0.16f) to Color.Black.copy(alpha = s)
+    } else {
+        val t = (i - 17) / 16f
+        val s = t * t * (3f - 2f * t)
+        (0.76f + t * 0.24f) to Color.Black.copy(alpha = 1f - s)
+    }
 }
 
 private val HorizontalDissolveStops: Array<Pair<Float, Color>> = Array(17) { i ->
@@ -499,7 +517,10 @@ private object BitChordGlyphs {
 // ---- ArtworkMeshBackdrop (authentic BitChord 6x6 seam-locked mesh) ---------------------------
 
 @Immutable
-private class ArtworkMesh(val image: ImageBitmap)
+private class ArtworkMesh(
+    val image: ImageBitmap,
+    val topEdge: ImageBitmap,
+)
 
 private val meshCache = object : LinkedHashMap<String, ArtworkMesh>(0, 0.75f, true) {
     override fun removeEldestEntry(eldest: Map.Entry<String, ArtworkMesh>) = size > MESH_CACHE_ENTRIES
@@ -539,13 +560,31 @@ private fun meshOfBitmap(bitmap: Bitmap, seed: Int): ArtworkMesh? {
         val n = count[cell].coerceAtLeast(1)
         meshArgb((red[cell] / n).toInt(), (green[cell] / n).toInt(), (blue[cell] / n).toInt()).meshLifted()
     }
+    // Extract un-mirrored, un-shifted top row (artwork's top edge) so 1:1 Square melts seamlessly upward.
+    val topRow = IntArray(cols) { x -> grid[(rows - 1) * cols + x] }
+    val topTexels = IntArray(MESH_TEX) { tx ->
+        val fx = (tx + 0.5f) / MESH_TEX * cols - 0.5f
+        val x0 = floor(fx).toInt().coerceIn(0, cols - 1)
+        val x1 = (x0 + 1).coerceAtMost(cols - 1)
+        lerpArgb(topRow[x0], topRow[x1], smoothstep(fx - x0))
+    }
+    val topScratch = IntArray(MESH_TEX)
+    repeat(MESH_BLUR_PASSES) {
+        boxBlurPass(topTexels, topScratch, MESH_TEX, 1, MESH_BLUR_RADIUS, horizontal = true)
+        System.arraycopy(topScratch, 0, topTexels, 0, MESH_TEX)
+    }
+    val topEdge = Bitmap.createBitmap(topTexels, MESH_TEX, 1, Bitmap.Config.ARGB_8888).asImageBitmap()
+
     val texels = grid.rotatedBelowSeam(cols, rows, seed).resampled(cols, rows, MESH_TEX)
     val scratch = IntArray(texels.size)
     repeat(MESH_BLUR_PASSES) {
         boxBlurPass(texels, scratch, MESH_TEX, MESH_TEX, MESH_BLUR_RADIUS, horizontal = true)
         boxBlurPass(scratch, texels, MESH_TEX, MESH_TEX, MESH_BLUR_RADIUS, horizontal = false)
     }
-    return ArtworkMesh(Bitmap.createBitmap(texels, MESH_TEX, MESH_TEX, Bitmap.Config.ARGB_8888).asImageBitmap())
+    return ArtworkMesh(
+        image = Bitmap.createBitmap(texels, MESH_TEX, MESH_TEX, Bitmap.Config.ARGB_8888).asImageBitmap(),
+        topEdge = topEdge,
+    )
 }
 
 private fun IntArray.rotatedBelowSeam(cols: Int, rows: Int, seed: Int): IntArray {
@@ -652,11 +691,53 @@ private fun Int.meshLifted(): Int {
     return ColorUtils.HSLToColor(hsl)
 }
 
-private fun DrawScope.drawMesh(mesh: ArtworkMesh, seamY: Float, alpha: Float) {
+private fun DrawScope.drawMesh(mesh: ArtworkMesh, seamY: Float, topSeamY: Float = 0f, alpha: Float) {
     if (alpha <= 0.001f) return
     val image = mesh.image
     val width = size.width.roundToInt()
-    val seamPx = seamY.roundToInt().coerceIn(0, size.height.roundToInt())
+    val height = size.height.roundToInt()
+    if (topSeamY > 1f && seamY > topSeamY) {
+        val topPx = topSeamY.roundToInt().coerceIn(0, height)
+        val botPx = seamY.roundToInt().coerceIn(topPx, height)
+        val midPx = (topPx + ((botPx - topPx) * 0.45f).roundToInt()).coerceIn(topPx, botPx)
+        if (midPx > 0) {
+            drawImage(
+                image = mesh.topEdge,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(mesh.topEdge.width, 1),
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(width, midPx),
+                alpha = alpha,
+                filterQuality = FilterQuality.Low,
+            )
+        }
+        val lowerBand = botPx - midPx
+        if (lowerBand > 0) {
+            drawImage(
+                image = image,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(image.width, 1),
+                dstOffset = IntOffset(0, midPx),
+                dstSize = IntSize(width, lowerBand),
+                alpha = alpha,
+                filterQuality = FilterQuality.Low,
+            )
+        }
+        val remain = height - botPx
+        if (remain > 0) {
+            drawImage(
+                image = image,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(image.width, image.height),
+                dstOffset = IntOffset(0, botPx),
+                dstSize = IntSize(width, remain),
+                alpha = alpha,
+                filterQuality = FilterQuality.Low,
+            )
+        }
+        return
+    }
+    val seamPx = seamY.roundToInt().coerceIn(0, height)
     if (seamPx > 0) {
         drawImage(
             image = image,
@@ -724,6 +805,8 @@ private fun BitChordArtworkMeshBackdrop(
     seamDp: Dp,
     fallbackColor: Color,
     modifier: Modifier = Modifier,
+    topSeamPx: Float = 0f,
+    bottomSeamPx: Float = 0f,
 ) {
     var shown by remember { mutableStateOf(mesh) }
     var incoming by remember { mutableStateOf<ArtworkMesh?>(null) }
@@ -749,9 +832,14 @@ private fun BitChordArtworkMeshBackdrop(
             .fillMaxSize()
             .background(fallbackColor),
     ) {
-        val seamY = seamDp.toPx().coerceIn(0f, size.height)
-        shown?.let { drawMesh(it, seamY, alpha = 1f) }
-        incoming?.let { drawMesh(it, seamY, alpha = fade.value) }
+        val seamY = if (bottomSeamPx > 1f && bottomSeamPx > topSeamPx) {
+            bottomSeamPx.coerceIn(0f, size.height)
+        } else {
+            seamDp.toPx().coerceIn(0f, size.height)
+        }
+        val topY = if (topSeamPx > 1f && seamY > topSeamPx) topSeamPx else 0f
+        shown?.let { drawMesh(it, seamY = seamY, topSeamY = topY, alpha = 1f) }
+        incoming?.let { drawMesh(it, seamY = seamY, topSeamY = topY, alpha = fade.value) }
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
@@ -886,10 +974,17 @@ internal fun BitChordPlayerStyle(
         remember(connection, mediaId) { connection.streamFacts(mediaId) }.collectAsState(initial = null).value
     } else null
     val larp = rememberLarpMode()
-    val badgeText = remember(facts, larp) {
+    val badgeStyle by rememberEnumPreference(BitChordBadgeStyleKey, BitChordBadgeStyle.APPLE)
+    val badgeUi = remember(facts, larp, badgeStyle) {
         when {
-            larp != null -> larpBadgeText(larp)
-            else -> streamBadgeText(facts, showSampleRate = true)
+            larp != null -> AudioBadgeUi(
+                label = larpBadgeText(larp),
+                icon = AudioBadgeIcon.APPLE_LOSSLESS,
+            )
+            else -> resolveAudioBadge(
+                facts = facts,
+                technical = badgeStyle == BitChordBadgeStyle.TECHNICAL,
+            )
         }
     }
 
@@ -1066,7 +1161,7 @@ internal fun BitChordPlayerStyle(
     val activeLyricRow1 = lyricPair.first
     val nextLyricLine = lyricPair.second
 
-    val effectiveBadge = if (showQualityBadge) badgeText else null
+    val effectiveBadge = if (showQualityBadge) badgeUi else null
 
     StyleFrame(
         preview = preview,
@@ -1227,7 +1322,7 @@ internal fun BitChordPlayerStyle(
                                 position = position,
                                 durationMs = durationMs,
                                 playedSeconds = playedSeconds,
-                                badgeText = effectiveBadge,
+                                badgeUi = effectiveBadge,
                                 showTotalDuration = showTotalDuration,
                                 preview = preview,
                                 chrome = chrome,
@@ -1386,6 +1481,14 @@ internal fun BitChordPlayerStyle(
                 }
 
                 // Layer 0: backdrop (ArtworkMesh / Blurred Cover / Pure Black)
+                var squareSeamTopPx by remember { mutableFloatStateOf(0f) }
+                var squareSeamBottomPx by remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(isSquareBleed) {
+                    if (!isSquareBleed) {
+                        squareSeamTopPx = 0f
+                        squareSeamBottomPx = 0f
+                    }
+                }
                 BitChordBackdropLayer(
                     mode = backdropMode,
                     mesh = mesh,
@@ -1393,6 +1496,8 @@ internal fun BitChordPlayerStyle(
                     seamDp = if (isClassicFullBleed) heroHeight else 0.dp,
                     fallbackColor = fallbackColor,
                     preview = preview,
+                    topSeamPx = if (isSquareBleed) squareSeamTopPx else 0f,
+                    bottomSeamPx = if (isSquareBleed) squareSeamBottomPx else 0f,
                 )
                 if (backdropBreathDim > 0.001f) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = backdropBreathDim)))
@@ -1453,7 +1558,7 @@ internal fun BitChordPlayerStyle(
                             position = position,
                             durationMs = durationMs,
                             playedSeconds = playedSeconds,
-                            badgeText = if (compact) null else effectiveBadge,
+                            badgeUi = if (compact) null else effectiveBadge,
                             showTotalDuration = showTotalDuration,
                             preview = preview,
                             chrome = chrome,
@@ -1659,27 +1764,33 @@ internal fun BitChordPlayerStyle(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
-                            contentAlignment = Alignment.BottomCenter,
+                            contentAlignment = BiasAlignment(0f, 0.18f),
                         ) {
                             if (isSquareBleed) {
                                 BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(
-                                            top = if (compact) 8.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 8.dp else insets.top + 28.dp,
-                                            bottom = if (compact) 6.dp else 14.dp,
+                                            top = if (compact) 8.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 8.dp else insets.top + 26.dp,
+                                            bottom = if (compact) 6.dp else 10.dp,
                                         ),
-                                    contentAlignment = Alignment.BottomCenter,
+                                    contentAlignment = BiasAlignment(0f, 0.18f),
                                 ) {
                                     val squareSize = minOf(maxWidth, maxHeight)
                                     Box(
                                         modifier = Modifier
                                             .size(squareSize)
+                                            .onGloballyPositioned { coords ->
+                                                val topY = coords.positionInRoot().y - rootTopLeft.y
+                                                val botY = topY + coords.size.height
+                                                if (abs(squareSeamTopPx - topY) > 1f) squareSeamTopPx = topY
+                                                if (abs(squareSeamBottomPx - botY) > 1f) squareSeamBottomPx = botY
+                                            }
                                             .playerCoverEnd(
                                                 morphPages,
                                                 coverFlyLayer,
                                                 corner = 0f,
-                                                melts = 0.86f..1f,
+                                                melts = 0.76f..1f,
                                                 squareUrl = null,
                                             )
                                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -1687,10 +1798,7 @@ internal fun BitChordPlayerStyle(
                                                 drawContent()
                                                 drawRect(
                                                     brush = Brush.verticalGradient(
-                                                        0.00f to Color.Transparent,
-                                                        0.08f to Color.Black,
-                                                        0.86f to Color.Black,
-                                                        1.00f to Color.Transparent,
+                                                        colorStops = SquareDualSmoothstepStops,
                                                     ),
                                                     blendMode = BlendMode.DstIn,
                                                 )
@@ -1725,14 +1833,14 @@ internal fun BitChordPlayerStyle(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(
-                                            top = if (compact) 10.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 12.dp else insets.top + 36.dp,
-                                            bottom = if (compact) 8.dp else 18.dp,
-                                            start = if (compact) 14.dp else PLAYER_GUTTER,
-                                            end = if (compact) 14.dp else PLAYER_GUTTER,
+                                            top = if (compact) 10.dp else if (handleStyle == com.mochyy.mochymusic.constants.BitChordHandleStyle.HIDDEN) insets.top + 12.dp else insets.top + 32.dp,
+                                            bottom = if (compact) 8.dp else 14.dp,
+                                            start = if (compact) 14.dp else 22.dp,
+                                            end = if (compact) 14.dp else 22.dp,
                                         ),
-                                    contentAlignment = Alignment.BottomCenter,
+                                    contentAlignment = BiasAlignment(0f, 0.18f),
                                 ) {
-                                    val cardSize = minOf(maxWidth, maxHeight, 380.dp)
+                                    val cardSize = minOf(maxWidth, maxHeight, 400.dp)
                                     BitChordRoundedCoverCard(
                                         carousel = carousel,
                                         artworkUrl = track.artwork,
@@ -1923,12 +2031,16 @@ private fun BitChordBackdropLayer(
     seamDp: Dp,
     fallbackColor: Color,
     preview: Boolean,
+    topSeamPx: Float = 0f,
+    bottomSeamPx: Float = 0f,
 ) {
     when (mode) {
         BitChordBackdropMode.ARTWORK_MESH -> BitChordArtworkMeshBackdrop(
             mesh = mesh,
             seamDp = seamDp,
             fallbackColor = fallbackColor,
+            topSeamPx = topSeamPx,
+            bottomSeamPx = bottomSeamPx,
         )
         BitChordBackdropMode.BLURRED_COVER -> {
             val context = LocalContext.current
@@ -2547,7 +2659,7 @@ private fun BitChordScrubberSection(
     position: LivePosition,
     durationMs: Long,
     playedSeconds: Long,
-    badgeText: String?,
+    badgeUi: AudioBadgeUi?,
     showTotalDuration: Boolean,
     preview: Boolean,
     chrome: Boolean,
@@ -2675,7 +2787,7 @@ private fun BitChordScrubberSection(
                     },
                 )
             }
-            if (!badgeText.isNullOrBlank()) {
+            if (badgeUi != null && badgeUi.label.isNotBlank()) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -2692,15 +2804,29 @@ private fun BitChordScrubberSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_bitchord_lossless),
-                        contentDescription = null,
-                        tint = labelColor,
-                        modifier = Modifier.size(width = 14.dp, height = 8.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
+                    when (badgeUi.icon) {
+                        AudioBadgeIcon.APPLE_LOSSLESS -> {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_bitchord_lossless),
+                                contentDescription = null,
+                                tint = labelColor,
+                                modifier = Modifier.size(width = 14.dp, height = 8.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        AudioBadgeIcon.DOLBY -> {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_dolby_double_d),
+                                contentDescription = null,
+                                tint = labelColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        AudioBadgeIcon.NONE -> Unit
+                    }
                     Text(
-                        text = badgeText,
+                        text = badgeUi.label,
                         color = labelColor,
                         fontFamily = InterFontFamily,
                         fontWeight = FontWeight.Medium,

@@ -8,6 +8,8 @@ import androidx.compose.ui.res.stringResource
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.BitChordBackdropMode
 import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
+import com.mochyy.mochymusic.constants.BitChordBadgeStyle
+import com.mochyy.mochymusic.constants.BitChordBadgeStyleKey
 import com.mochyy.mochymusic.constants.BitChordCoverMode
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
 import com.mochyy.mochymusic.constants.BitChordDoubleTapAction
@@ -37,6 +39,7 @@ internal fun ColumnScope.BitChordOptions() {
     var backdropMode by rememberEnumPreference(BitChordBackdropModeKey, BitChordBackdropMode.ARTWORK_MESH)
     var lyricLines by rememberEnumPreference(BitChordLyricLinesKey, BitChordLyricLines.TWO_LINES)
     var likeIcon by rememberEnumPreference(BitChordLikeIconKey, BitChordLikeIcon.STAR)
+    var badgeStyle by rememberEnumPreference(BitChordBadgeStyleKey, BitChordBadgeStyle.APPLE)
     var swipeUpAction by rememberEnumPreference(BitChordSwipeUpActionKey, BitChordSwipeUpAction.LYRICS)
     var doubleTapAction by rememberEnumPreference(BitChordDoubleTapActionKey, BitChordDoubleTapAction.LIKE)
     var vibrantChrome by rememberPreference(BitChordVibrantChromeKey, defaultValue = true)
@@ -158,6 +161,22 @@ internal fun ColumnScope.BitChordOptions() {
                 default = true,
             ),
         )
+        BitChordBadgeStyle.entries.forEachIndexed { index, option ->
+            OptionRow(
+                selected = badgeStyle == option,
+                onClick = { badgeStyle = option },
+                caption = if (index == 0) stringResource(R.string.ps_bitchord_badge_style) else null,
+                compact = true,
+            ) {
+                TwoLines(
+                    stringResource(
+                        if (option == BitChordBadgeStyle.APPLE) R.string.ps_bitchord_badge_style_apple
+                        else R.string.ps_bitchord_badge_style_technical,
+                    ),
+                    stringResource(R.string.ps_bitchord_badge_style_desc),
+                )
+            }
+        }
         SwitchRow(
             CoverOption.Switch(
                 title = stringResource(R.string.ps_bitchord_output),

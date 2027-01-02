@@ -23,6 +23,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -387,36 +390,141 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                     } else if (look != null) {
                         item(key = "look_front") { LookSettingsFront(look, open, contentItemModifier) }
                     } else {
-                        item(key = "verse_quick_controls") {
-                            VerseSettingsQuickControls(
+                        item(key = "verse_hardware_deck") {
+                            VerseHardwareQuickDeck(
                                 modifier = contentItemModifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
+                                    .padding(bottom = 14.dp),
                             )
                         }
-                        item(key = "verse_recommendations") {
-                            Column(modifier = contentItemModifier.fillMaxWidth()) {
-                                if (recommendations.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(14.dp))
+                        if (isGridView) {
+                            settingsGridItems(
+                                recommendations = recommendations,
+                                selected = selected,
+                                enableExpandTransform = pane == null,
+                                open = open,
+                                openFromGridCard = openFromGridCard,
+                                itemModifier = contentItemModifier,
+                            )
+                        } else {
+                            item(key = "list_header") {
+                                Column(modifier = contentItemModifier.fillMaxWidth()) {
                                     RecommendedCard(recommendations = recommendations, open = open)
-                                }
-                                if (ModuleFeed.FeedUrl.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    ModuleStoreCard(
-                                        onClick = { open(ModuleBrowserRoute) },
-                                        modifier = Modifier.padding(horizontal = 20.dp),
+
+                                    if (ModuleFeed.FeedUrl.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        ModuleStoreCard(
+                                            onClick = { open(ModuleBrowserRoute) },
+                                            modifier = Modifier.padding(horizontal = 20.dp),
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(18.dp))
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp)
+                                            .height(0.8.dp)
+                                            .background(Color.White.copy(alpha = 0.1f))
                                     )
+
+                                    Spacer(modifier = Modifier.height(18.dp))
+                                }
+                            }
+
+                            item(key = "list_categories") {
+                                Column(
+                                    modifier = contentItemModifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_audio_lab_category),
+                                        iconRes = R.drawable.equalizer,
+                                        selected = selected == "audio_lab",
+                                        onClick = { open("audio_lab") }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.lab_audio_quality),
+                                        iconRes = R.drawable.graphic_eq,
+                                        selected = selected == "audio_quality",
+                                        onClick = { open("audio_quality") }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_playback_category),
+                                        iconRes = R.drawable.play,
+                                        selected = selected == PlaybackSettingsRoute,
+                                        onClick = { open(PlaybackSettingsRoute) }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_now_playing),
+                                        iconRes = R.drawable.lyrics,
+                                        selected = selected == NowPlayingSettingsRoute,
+                                        onClick = { open(NowPlayingSettingsRoute) }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_app_behaviour),
+                                        iconRes = R.drawable.settings,
+                                        selected = selected == "general_settings",
+                                        onClick = { open("general_settings") }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_customisation_category),
+                                        iconRes = R.drawable.palette,
+                                        selected = selected == "customisation_settings",
+                                        onClick = { open("customisation_settings") }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.storage),
+                                        iconRes = R.drawable.storage,
+                                        selected = selected == "storage_settings",
+                                        onClick = { open("storage_settings") }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.security_settings),
+                                        iconRes = R.drawable.security,
+                                        selected = selected == SecuritySettingsRoute,
+                                        onClick = { open(SecuritySettingsRoute) }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.integrations),
+                                        iconRes = R.drawable.integration,
+                                        selected = selected == IntegrationsRoute,
+                                        onClick = { open(IntegrationsRoute) }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.devices_title),
+                                        iconRes = R.drawable.cast_connected,
+                                        selected = false,
+                                        onClick = { open(com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute) }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_modules_category),
+                                        iconRes = R.drawable.library_add,
+                                        selected = selected == "modules",
+                                        onClick = { open("modules") }
+                                    )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.app_nodes),
+                                        iconRes = R.drawable.network_node,
+                                        selected = false,
+                                        onClick = { open(com.mochyy.mochymusic.ui.screens.settings.appmanager.AppManagerRoute) }
+                                    )
+                                    com.mochyy.mochymusic.ui.screens.settings.modules.ModuleSettingsPages(open = open, selected = selected)
                                 }
                             }
                         }
-                        item(key = "verse_grouped_categories") {
-                            VerseGroupedSettingsContent(
-                                selected = selected,
-                                open = open,
-                                modifier = contentItemModifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                            )
+
+                        if (front == SettingsFront.Keep) {
+                            item(key = "view_switcher") {
+                                SettingsViewSwitcher(
+                                    isGridView = isGridView,
+                                    onSelectGrid = setGridView,
+                                    modifier = contentItemModifier,
+                                )
+                            }
                         }
                     }
                 }
@@ -571,21 +679,8 @@ private fun SteeringNote(link: com.mochyy.mochymusic.ui.screens.devices.DevicesL
     )
 }
 
-private val VerseSettingsCardBg = Color(0xFF141417)
-private val VerseSettingsCardBorder = Color.White.copy(alpha = 0.06f)
-private val VerseSettingsDivider = Color.White.copy(alpha = 0.07f)
-private val VerseSettingsCardShape by squarable { RoundedCornerShape(22.dp) }
-
-private data class VerseSettingRowSpec(
-    val route: String,
-    val titleRes: Int,
-    val subtitleRes: Int,
-    val iconRes: Int,
-    val iconTint: Color,
-)
-
 @Composable
-private fun VerseSettingsQuickControls(modifier: Modifier = Modifier) {
+private fun VerseHardwareQuickDeck(modifier: Modifier = Modifier) {
     val (offlineOn, setOfflineOn) = rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, false)
     val (smartQueueOn, setSmartQueueOn) = rememberPreference(com.mochyy.mochymusic.constants.VerseSmartQueueKey, true)
     val (autoExportOn, setAutoExportOn) = rememberPreference(
@@ -595,252 +690,96 @@ private fun VerseSettingsQuickControls(modifier: Modifier = Modifier) {
     val (rotateOn, setRotateOn) = rememberPreference(com.mochyy.mochymusic.constants.RotateProvidersKey, true)
     val haptics = com.mochyy.mochymusic.ui.component.LocalMochyHaptics.current
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = stringResource(R.string.verse_settings_quick_controls),
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-            letterSpacing = androidx.compose.ui.unit.TextUnit(0.08f, androidx.compose.ui.unit.TextUnitType.Em),
-            color = Color.White.copy(alpha = 0.48f),
-            modifier = Modifier.padding(start = 6.dp),
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+    ) {
+        HardwareDeckPill(
+            iconRes = R.drawable.offline,
+            label = stringResource(R.string.verse_settings_qc_offline),
+            checked = offlineOn,
+            onClick = {
+                haptics.play(if (!offlineOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
+                setOfflineOn(!offlineOn)
+            },
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(VerseSettingsCardShape)
-                .background(VerseSettingsCardBg)
-                .border(0.75.dp, VerseSettingsCardBorder, VerseSettingsCardShape)
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VerseQuickPillToggle(
-                    iconRes = R.drawable.offline,
-                    label = stringResource(R.string.verse_settings_qc_offline),
-                    checked = offlineOn,
-                    activeColor = Color(0xFFF59E0B),
-                    onClick = {
-                        haptics.play(if (!offlineOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
-                        setOfflineOn(!offlineOn)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                VerseQuickPillToggle(
-                    iconRes = R.drawable.sparks,
-                    label = stringResource(R.string.verse_settings_qc_smart_queue),
-                    checked = smartQueueOn,
-                    activeColor = Color(0xFF38BDF8),
-                    onClick = {
-                        haptics.play(if (!smartQueueOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
-                        setSmartQueueOn(!smartQueueOn)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VerseQuickPillToggle(
-                    iconRes = R.drawable.download,
-                    label = stringResource(R.string.verse_settings_qc_auto_export),
-                    checked = autoExportOn,
-                    activeColor = Color(0xFF34D399),
-                    onClick = {
-                        haptics.play(if (!autoExportOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
-                        setAutoExportOn(!autoExportOn)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                VerseQuickPillToggle(
-                    iconRes = R.drawable.sync,
-                    label = stringResource(R.string.verse_settings_qc_rotate),
-                    checked = rotateOn,
-                    activeColor = Color(0xFFA78BFA),
-                    onClick = {
-                        haptics.play(if (!rotateOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
-                        setRotateOn(!rotateOn)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        HardwareDeckPill(
+            iconRes = R.drawable.sparks,
+            label = stringResource(R.string.verse_settings_qc_smart_queue),
+            checked = smartQueueOn,
+            onClick = {
+                haptics.play(if (!smartQueueOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
+                setSmartQueueOn(!smartQueueOn)
+            },
+        )
+        HardwareDeckPill(
+            iconRes = R.drawable.download,
+            label = stringResource(R.string.verse_settings_qc_auto_export),
+            checked = autoExportOn,
+            onClick = {
+                haptics.play(if (!autoExportOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
+                setAutoExportOn(!autoExportOn)
+            },
+        )
+        HardwareDeckPill(
+            iconRes = R.drawable.sync,
+            label = stringResource(R.string.verse_settings_qc_rotate),
+            checked = rotateOn,
+            onClick = {
+                haptics.play(if (!rotateOn) com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_ON else com.mochyy.mochymusic.ui.component.HapticCue.TOGGLE_OFF)
+                setRotateOn(!rotateOn)
+            },
+        )
     }
 }
 
 @Composable
-private fun VerseQuickPillToggle(
+private fun HardwareDeckPill(
     iconRes: Int,
     label: String,
     checked: Boolean,
-    activeColor: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val bg = if (checked) activeColor.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f)
-    val border = if (checked) activeColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.06f)
-    val content = if (checked) activeColor else Color.White.copy(alpha = 0.72f)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = com.mochyy.mochymusic.ui.motion.spring(dampingRatio = 0.78f, stiffness = 520f),
+        label = "hardwareDeckScale",
+    )
+    val bg = if (checked) Color.White else Color(0xFF141416)
+    val border = if (checked) Color.White else Color.White.copy(alpha = 0.12f)
+    val ink = if (checked) Color(0xFF0A0A0A) else Color.White.copy(alpha = 0.78f)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .height(36.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
             .background(bg)
-            .border(0.75.dp, border, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .border(0.75.dp, border, CircleShape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 13.dp),
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            tint = content,
-            modifier = Modifier.size(18.dp),
+            tint = ink,
+            modifier = Modifier.size(15.dp),
         )
         Text(
             text = label,
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            color = if (checked) Color.White else Color.White.copy(alpha = 0.80f),
+            fontSize = 12.5.sp,
+            color = ink,
             maxLines = 1,
-            modifier = Modifier.weight(1f),
         )
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(if (checked) activeColor else Color.White.copy(alpha = 0.22f)),
-        )
-    }
-}
-
-@Composable
-private fun VerseGroupedSettingsContent(
-    selected: String?,
-    open: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val soundRows = remember {
-        listOf(
-            VerseSettingRowSpec("audio_quality", R.string.lab_audio_quality, R.string.verse_settings_sub_audio_quality, R.drawable.graphic_eq, Color(0xFF38BDF8)),
-            VerseSettingRowSpec("audio_lab", R.string.settings_audio_lab_category, R.string.verse_settings_sub_audio_lab, R.drawable.equalizer, Color(0xFFA78BFA)),
-            VerseSettingRowSpec(PlaybackSettingsRoute, R.string.settings_playback_category, R.string.verse_settings_sub_playback, R.drawable.play, Color(0xFF34D399)),
-        )
-    }
-    val lookRows = remember {
-        listOf(
-            VerseSettingRowSpec("customisation_settings", R.string.settings_customisation_category, R.string.verse_settings_sub_customisation, R.drawable.palette, Color(0xFFF472B6)),
-            VerseSettingRowSpec(NowPlayingSettingsRoute, R.string.settings_now_playing, R.string.verse_settings_sub_now_playing, R.drawable.lyrics, Color(0xFFFB923C)),
-        )
-    }
-    val systemRows = remember {
-        listOf(
-            VerseSettingRowSpec("storage_settings", R.string.storage, R.string.verse_settings_sub_storage, R.drawable.storage, Color(0xFF2DD4BF)),
-            VerseSettingRowSpec("general_settings", R.string.settings_app_behaviour, R.string.verse_settings_sub_behaviour, R.drawable.settings, Color(0xFF94A3B8)),
-            VerseSettingRowSpec(SecuritySettingsRoute, R.string.security_settings, R.string.verse_settings_sub_security, R.drawable.security, Color(0xFFF87171)),
-        )
-    }
-    val extensionRows = remember {
-        listOf(
-            VerseSettingRowSpec("modules", R.string.settings_modules_category, R.string.verse_settings_sub_modules, R.drawable.library_add, Color(0xFF60A5FA)),
-            VerseSettingRowSpec(com.mochyy.mochymusic.ui.screens.settings.appmanager.AppManagerRoute, R.string.app_nodes, R.string.verse_settings_sub_nodes, R.drawable.network_node, Color(0xFFC084FC)),
-            VerseSettingRowSpec(IntegrationsRoute, R.string.integrations, R.string.verse_settings_sub_integrations, R.drawable.integration, Color(0xFFFBBF24)),
-            VerseSettingRowSpec(com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute, R.string.devices_title, R.string.verse_settings_sub_devices, R.drawable.cast_connected, Color(0xFF94A3B8)),
-        )
-    }
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Spacer(Modifier.height(0.dp))
-        VerseSettingsGroup(R.string.verse_settings_group_sound, soundRows, selected, open)
-        VerseSettingsGroup(R.string.verse_settings_group_look, lookRows, selected, open)
-        VerseSettingsGroup(R.string.verse_settings_group_system, systemRows, selected, open)
-        VerseSettingsGroup(R.string.verse_settings_group_extensions, extensionRows, selected, open)
-        com.mochyy.mochymusic.ui.screens.settings.modules.ModuleSettingsPages(open = open, selected = selected)
-    }
-}
-
-@Composable
-private fun VerseSettingsGroup(
-    titleRes: Int,
-    rows: List<VerseSettingRowSpec>,
-    selected: String?,
-    open: (String) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(titleRes),
-            fontFamily = InterFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-            letterSpacing = androidx.compose.ui.unit.TextUnit(0.08f, androidx.compose.ui.unit.TextUnitType.Em),
-            color = Color.White.copy(alpha = 0.48f),
-            modifier = Modifier.padding(start = 6.dp),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(VerseSettingsCardShape)
-                .background(VerseSettingsCardBg)
-                .border(0.75.dp, VerseSettingsCardBorder, VerseSettingsCardShape),
-        ) {
-            rows.forEachIndexed { idx, row ->
-                if (idx > 0) {
-                    HorizontalDivider(
-                        color = VerseSettingsDivider,
-                        thickness = 0.6.dp,
-                        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-                    )
-                }
-                val isSelected = selected == row.route
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(if (isSelected) Color.White.copy(alpha = 0.08f) else Color.Transparent)
-                        .clickable { open(row.route) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(row.iconTint.copy(alpha = 0.14f)),
-                    ) {
-                        Icon(
-                            painter = painterResource(row.iconRes),
-                            contentDescription = null,
-                            tint = row.iconTint,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(row.titleRes),
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp,
-                            color = Color.White,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = stringResource(row.subtitleRes),
-                            fontFamily = InterFontFamily,
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.50f),
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.30f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
     }
 }

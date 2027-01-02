@@ -5,10 +5,12 @@ package com.mochyy.mochymusic.ui.screens.profiles
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -73,7 +75,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.mochyy.mochymusic.LocalArtworkColor
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.OfflineModeKey
@@ -82,7 +83,6 @@ import com.mochyy.mochymusic.constants.UsernameKey
 import com.mochyy.mochymusic.profiles.MochyProfile
 import com.mochyy.mochymusic.profiles.ProfileActions
 import com.mochyy.mochymusic.profiles.Profiles
-import com.mochyy.mochymusic.ui.component.AppSwitch
 import com.mochyy.mochymusic.ui.component.PopupSheetHandle
 import com.mochyy.mochymusic.ui.component.PopupSheetState
 import com.mochyy.mochymusic.ui.component.navigateToTab
@@ -101,13 +101,13 @@ import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val PopupShellSurface = Color(0xFF121214)
-private val PopupCardSurface = Color(0xFF1D1D20)
+private val PopupShellSurface = Color(0xFF111113)
+private val PopupCardSurface = Color(0xFF1A1A1C)
 private val PopupOuterPadding = 10.dp
 private val PopupCornerRadius = 26.dp
 private val HeroTopPadding = 20.dp
 private val HeroAvatarSize = 68.dp
-private val PopupMaxWidth = 284.dp
+private val PopupMaxWidth = 256.dp
 
 /**
  * Coordinates the anchored top-right profile popup whose container expands out of the tapped profile
@@ -322,7 +322,6 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
         // Hidden intrinsic-height measurer so the very first animation frame knows the exact target height
         val scrollState = rememberScrollState()
         val (offlineModeOn, setOfflineModeOn) = rememberPreference(OfflineModeKey, false)
-        val ambientColor = LocalArtworkColor.current
         val popupContent: @Composable (showRealAvatar: Boolean) -> Unit = { showRealAvatar ->
             Column(
                 modifier = Modifier
@@ -332,37 +331,42 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                     .padding(PopupOuterPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Top Verse Ambient Glass hero header (replaces Mochy dot-grid)
-                val heroCardShape = RoundedCornerShape(20.dp)
+                // Architectural dot-grid hero card matching the Hub
+                val heroCardShape = RoundedCornerShape(19.dp)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(heroCardShape)
-                        .background(Color(0xFF19191D))
+                        .background(Color(0xFF18181A))
                         .drawBehind {
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        ambientColor.copy(alpha = 0.26f),
-                                        ambientColor.copy(alpha = 0.08f),
-                                        Color.Transparent,
-                                    ),
-                                    center = Offset(size.width * 0.5f, size.height * 0.26f),
-                                    radius = size.width * 0.78f,
-                                ),
-                            )
+                            val spacing = 14.dp.toPx()
+                            val radius = 1.dp.toPx()
+                            val dotColor = Color.White.copy(alpha = 0.09f)
+                            var y = spacing * 0.6f
+                            while (y < size.height) {
+                                var x = spacing * 0.6f
+                                while (x < size.width) {
+                                    drawCircle(color = dotColor, radius = radius, center = Offset(x, y))
+                                    x += spacing
+                                }
+                                y += spacing
+                            }
                         }
-                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), heroCardShape)
-                        .padding(top = HeroTopPadding, bottom = 18.dp, start = 14.dp, end = 14.dp),
+                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), heroCardShape)
+                        .padding(top = HeroTopPadding, bottom = 16.dp, start = 14.dp, end = 14.dp),
                 ) {
-                    // Avatar slot with 1-tap edit badge
+                    // Clean circular avatar (1-tap edits profile silently, no sticker clutter)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(HeroAvatarSize)
                             .graphicsLayer { alpha = if (showRealAvatar) 1f else 0f }
-                            .clickable(enabled = switchingId == null && !controller.isClosing && showRealAvatar) {
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = switchingId == null && !controller.isClosing && showRealAvatar,
+                            ) {
                                 controller.dismiss()
                                 popupSheets.showEditProfileSheet(
                                     currentName = displayName,
@@ -377,53 +381,39 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                             borderAlpha = 1f,
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF27272C))
-                                .border(1.5.dp, Color(0xFF19191D), CircleShape),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.edit),
-                                contentDescription = stringResource(R.string.verse_profile_edit),
-                                tint = Color.White,
-                                modifier = Modifier.size(11.dp),
+                    }
+                    Spacer(Modifier.height(11.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = displayName,
+                            color = Color.White,
+                            fontFamily = InterFontFamily,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.03).em,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (offlineModeOn) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.80f)),
                             )
                         }
                     }
-                    Spacer(Modifier.height(11.dp))
-                    Text(
-                        text = displayName,
-                        color = Color.White,
-                        fontFamily = InterFontFamily,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.03).em,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(
-                            if (offlineModeOn) R.string.verse_profile_status_offline
-                            else R.string.verse_profile_status_online,
-                        ),
-                        color = if (offlineModeOn) Color(0xFFF59E0B) else Color.White.copy(alpha = 0.52f),
-                        fontFamily = InterFontFamily,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
                     Spacer(Modifier.height(10.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.12f), CircleShape)
                             .clickable(enabled = switchingId == null && !controller.isClosing) {
                                 controller.dismiss()
                                 navController.navigateToTab(Screens.Settings.route)
@@ -446,108 +436,73 @@ fun ProfileQuickPopupHost(controller: ProfileQuickPopupController) {
                     }
                 }
 
-                // Balanced 2x2 quick action grid
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (showEditHome) {
-                            PopupQuickTile(
-                                iconRes = R.drawable.edit,
-                                label = stringResource(R.string.profiles_edit_home),
-                                enabled = switchingId == null && !controller.isClosing,
-                                onClick = {
-                                    controller.dismiss()
-                                    popupSheets.showEditHomeSheet()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else {
-                            PopupQuickTile(
-                                iconRes = R.drawable.edit,
-                                label = stringResource(R.string.verse_profile_edit),
-                                enabled = switchingId == null && !controller.isClosing,
-                                onClick = {
-                                    controller.dismiss()
-                                    popupSheets.showEditProfileSheet(
-                                        currentName = displayName,
-                                        currentPhoto = rawActivePhoto,
-                                        profileId = activeProfile?.id,
-                                    )
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        PopupQuickTile(
-                            iconRes = R.drawable.stats,
-                            label = stringResource(R.string.verse_profile_stats),
-                            enabled = switchingId == null && !controller.isClosing,
-                            onClick = {
-                                controller.dismiss()
-                                navController.navigate("stats")
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PopupQuickTile(
-                            iconRes = R.drawable.download,
-                            label = stringResource(R.string.verse_profile_downloads),
-                            enabled = switchingId == null && !controller.isClosing,
-                            onClick = {
-                                controller.dismiss()
-                                navController.navigate("auto_playlist/downloaded")
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        PopupQuickTile(
-                            iconRes = R.drawable.settings,
-                            label = stringResource(R.string.settings),
-                            enabled = switchingId == null && !controller.isClosing,
-                            onClick = {
-                                controller.dismiss()
-                                navController.navigate(SettingsListRoute)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                // 1-tap Offline Mode toggle row
+                // 2 spacious monochrome primary tiles
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(PopupCardSurface)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
-                        .clickable(enabled = switchingId == null && !controller.isClosing) {
-                            setOfflineModeOn(!offlineModeOn)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.offline),
-                        contentDescription = null,
-                        tint = if (offlineModeOn) Color(0xFFF59E0B) else Color.White.copy(alpha = 0.72f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.verse_profile_offline_toggle),
-                        color = Color.White.copy(alpha = 0.90f),
-                        fontFamily = InterFontFamily,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    if (showEditHome) {
+                        PopupQuickTile(
+                            iconRes = R.drawable.edit,
+                            label = stringResource(R.string.profiles_edit_home),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                popupSheets.showEditHomeSheet()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        PopupQuickTile(
+                            iconRes = R.drawable.edit,
+                            label = stringResource(R.string.verse_profile_edit),
+                            enabled = switchingId == null && !controller.isClosing,
+                            onClick = {
+                                controller.dismiss()
+                                popupSheets.showEditProfileSheet(
+                                    currentName = displayName,
+                                    currentPhoto = rawActivePhoto,
+                                    profileId = activeProfile?.id,
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    PopupQuickTile(
+                        iconRes = R.drawable.settings,
+                        label = stringResource(R.string.settings),
+                        enabled = switchingId == null && !controller.isClosing,
+                        onClick = {
+                            controller.dismiss()
+                            navController.navigate(SettingsListRoute)
+                        },
                         modifier = Modifier.weight(1f),
                     )
-                    AppSwitch(
-                        checked = offlineModeOn,
-                        onCheckedChange = setOfflineModeOn,
+                }
+
+                // 1 slim row of 2 monochrome hardware pills: Stats & Offline (inverted white-on-black when ON)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PopupHardwarePill(
+                        iconRes = R.drawable.stats,
+                        label = stringResource(R.string.verse_profile_stats),
+                        active = false,
+                        enabled = switchingId == null && !controller.isClosing,
+                        onClick = {
+                            controller.dismiss()
+                            navController.navigate("stats")
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PopupHardwarePill(
+                        iconRes = R.drawable.offline,
+                        label = stringResource(R.string.verse_settings_qc_offline),
+                        active = offlineModeOn,
+                        enabled = switchingId == null && !controller.isClosing,
+                        onClick = { setOfflineModeOn(!offlineModeOn) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
 
@@ -721,44 +676,93 @@ private fun PopupQuickTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tileShape = RoundedCornerShape(14.dp)
+    val tileShape = RoundedCornerShape(16.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 520f),
+        label = "popupTileScale",
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(tileShape)
             .background(PopupCardSurface)
-            .border(
-                width = 0.75.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f)),
-                ),
-                shape = tileShape,
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .border(0.75.dp, Color.White.copy(alpha = 0.08f), tileShape)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 14.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.90f)),
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = PopupShellSurface,
-                modifier = Modifier.size(15.dp),
-            )
-        }
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.size(18.dp),
+        )
         Text(
             text = label,
-            color = Color.White,
+            color = Color.White.copy(alpha = 0.92f),
             fontFamily = InterFontFamily,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.02).em,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PopupHardwarePill(
+    @DrawableRes iconRes: Int,
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 520f),
+        label = "popupPillScale",
+    )
+    val bg = if (active) Color.White else PopupCardSurface
+    val border = if (active) Color.White else Color.White.copy(alpha = 0.09f)
+    val ink = if (active) Color(0xFF0A0A0A) else Color.White.copy(alpha = 0.82f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        modifier = modifier
+            .height(38.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(bg)
+            .border(0.75.dp, border, CircleShape)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = ink,
+            modifier = Modifier.size(15.dp),
+        )
+        Text(
+            text = label,
+            color = ink,
+            fontFamily = InterFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

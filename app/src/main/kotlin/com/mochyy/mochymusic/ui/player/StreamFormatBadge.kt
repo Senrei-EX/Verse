@@ -104,3 +104,36 @@ fun streamBadgeText(facts: StreamFacts?, showSampleRate: Boolean): String? {
     val tenths = (rate + 50) / 100
     return "$codec · ${tenths / 10},${tenths % 10} KHz"
 }
+
+enum class AudioBadgeIcon { NONE, APPLE_LOSSLESS, DOLBY }
+
+@androidx.compose.runtime.Immutable
+data class AudioBadgeUi(
+    val label: String,
+    val icon: AudioBadgeIcon = AudioBadgeIcon.NONE,
+)
+
+fun resolveAudioBadge(facts: StreamFacts?, technical: Boolean): AudioBadgeUi? {
+    val codec = facts?.codec?.uppercase() ?: return null
+    val rate = facts.sampleRate?.takeIf { it > 0 }
+    val isLossless = codec == "FLAC" || codec == "ALAC" || codec == "PCM"
+    val isDolbyAtmos = codec == "DOLBY ATMOS"
+    val isDolbyAudio = codec == "E-AC-3" || codec == "AC-3" || codec == "AC-4"
+    val icon = when {
+        isLossless -> AudioBadgeIcon.APPLE_LOSSLESS
+        isDolbyAtmos || isDolbyAudio -> AudioBadgeIcon.DOLBY
+        else -> AudioBadgeIcon.NONE
+    }
+    val label = if (technical) {
+        streamBadgeText(facts, showSampleRate = true) ?: codec
+    } else {
+        when {
+            isLossless && (rate ?: 0) >= 88_200 -> "Hi-Res Lossless"
+            isLossless -> "Lossless"
+            isDolbyAtmos -> "Dolby Atmos"
+            isDolbyAudio -> "Dolby Audio"
+            else -> codec
+        }
+    }
+    return AudioBadgeUi(label = label, icon = icon)
+}

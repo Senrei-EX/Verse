@@ -142,13 +142,7 @@ internal fun BitChordLyricsPage(
     val connection = LocalPlayerConnection.current ?: return
     val track by connection.uiState.trackInfo.collectAsState()
     val playingMeta by connection.mediaMetadata.collectAsState()
-    val lyricsEntity by connection.currentLyrics.collectAsState(initial = null)
     val context = LocalContext.current
-    val providerLabel = remember(lyricsEntity?.provider, context) {
-        val raw = lyricsEntity?.provider?.takeIf { it.isNotBlank() && it != "Manually" }
-        if (raw != null) com.mochyy.mochymusic.lyrics.LyricsProviderRegistry.getDisplayName(raw)
-        else context.getString(R.string.verse_lyrics_switch_source)
-    }
     val density = LocalDensity.current
     val headerArtRequest = remember(context, track.thumbnailUrl) {
         ImageRequest.Builder(context)
@@ -378,37 +372,15 @@ internal fun BitChordLyricsPage(
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         if (onSwitchSource != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(ButtonFill)
-                                    .clickable {
-                                        playerHaptics.play(HapticCue.TICK)
-                                        onSwitchSource()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                Text(
-                                    text = providerLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = TextStyle(
-                                        fontFamily = InterFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                        color = Color.White.copy(alpha = 0.88f),
-                                    ),
-                                    modifier = Modifier.widthIn(max = 140.dp),
-                                )
-                                Icon(
-                                    painter = painterResource(R.drawable.expand_more),
-                                    contentDescription = stringResource(R.string.verse_lyrics_switch_source),
-                                    tint = Color.White.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                            PressScaleActionButton(
+                                icon = R.drawable.lyrics,
+                                tint = Color.White.copy(alpha = 0.90f),
+                                containerColor = ButtonFill,
+                                onClick = {
+                                    playerHaptics.play(HapticCue.TICK)
+                                    onSwitchSource()
+                                },
+                            )
                         } else {
                             Spacer(Modifier.size(1.dp))
                         }

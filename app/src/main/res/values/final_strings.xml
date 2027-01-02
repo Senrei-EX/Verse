@@ -511,4 +511,8 @@
     <string name="verse_settings_qc_smart_queue">Smart Queue</string>
     <string name="verse_settings_qc_auto_export">Auto-export</string>
     <string name="verse_settings_qc_rotate">Rotate</string>
+    <string name="ps_bitchord_badge_style">Badge style</string>
+    <string name="ps_bitchord_badge_style_apple">Apple</string>
+    <string name="ps_bitchord_badge_style_technical">Technical</string>
+    <string name="ps_bitchord_badge_style_desc">Show clean Lossless / Hi-Res tiers or raw codec and sample rate</string>
 </resources>

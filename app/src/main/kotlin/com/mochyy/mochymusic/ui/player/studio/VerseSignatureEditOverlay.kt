@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.BitChordBackdropMode
 import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
+import com.mochyy.mochymusic.constants.BitChordBadgeStyle
+import com.mochyy.mochymusic.constants.BitChordBadgeStyleKey
 import com.mochyy.mochymusic.constants.BitChordCoverMode
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
 import com.mochyy.mochymusic.constants.BitChordDoubleTapAction
@@ -633,6 +635,7 @@ private fun VerseLyricsPanelContent() {
 @Composable
 private fun VerseControlsPanelContent() {
     var showQualityBadge by rememberPreference(BitChordShowQualityBadgeKey, defaultValue = true)
+    var badgeStyle by rememberEnumPreference(BitChordBadgeStyleKey, BitChordBadgeStyle.APPLE)
     var showTotalDuration by rememberPreference(BitChordShowTotalDurationKey, defaultValue = false)
     var showOutputName by rememberPreference(BitChordShowOutputNameKey, defaultValue = true)
     var showVolumeBar by rememberPreference(BitChordShowVolumeBarKey, defaultValue = false)
@@ -643,6 +646,47 @@ private fun VerseControlsPanelContent() {
         checked = showQualityBadge,
         onCheckedChange = { showQualityBadge = it },
     )
+    if (showQualityBadge) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ps_bitchord_badge_style),
+                color = Color.White.copy(alpha = 0.78f),
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f),
+            )
+            BitChordBadgeStyle.entries.forEach { option ->
+                val selected = badgeStyle == option
+                val label = stringResource(
+                    if (option == BitChordBadgeStyle.APPLE) R.string.ps_bitchord_badge_style_apple
+                    else R.string.ps_bitchord_badge_style_technical,
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) Color.White else Color.White.copy(alpha = 0.10f))
+                        .clickable { badgeStyle = option }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) Color.Black else Color.White.copy(alpha = 0.85f),
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+    }
     VerseSwitchRow(
         title = stringResource(R.string.ps_bitchord_total_time),
         subtitle = stringResource(R.string.ps_bitchord_total_time_desc),
