@@ -2,6 +2,14 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.2.2] — Animus
+
+### Manual In-App Update Check
+- **Check for Updates button**: added a **Check for Updates** button inside **About Verse** (`Profile → Verse version card`) that opens the in-app updater directly with a live forced check against `Senrei-EX/Verse` releases.
+
+### Live GitHub Avatar Sync
+- **Automatic avatar refresh**: updated GitHub profile avatars (`SenreiGithubAvatar` in Profile/About Verse and `GithubAvatar` in Credits/About) to refresh via `CachePolicy.WRITE_ONLY` when online while keeping a stable disk cache key for offline fallback, so GitHub profile picture changes sync automatically without clearing app cache.
+
 ## [v2.2.1] — Animus
 
 ### Mini Lyric Sync Fix

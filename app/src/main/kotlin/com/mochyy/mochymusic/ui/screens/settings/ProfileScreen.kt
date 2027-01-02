@@ -193,6 +193,7 @@ import com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserRoute
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.IdCardAspect
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.ProfileIdCard
 import com.mochyy.mochymusic.ui.screens.update.SheetPrimaryButton
+import com.mochyy.mochymusic.ui.screens.update.showUpdateSheet
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
@@ -1934,6 +1935,12 @@ private fun VerseQuickToggleRow(
 private const val SenreiGithubUrl = "https://github.com/Senrei-EX"
 private const val SenreiAvatarUrl = "https://github.com/Senrei-EX.png?size=200"
 
+private fun isNetworkAvailable(context: android.content.Context): Boolean = runCatching {
+    val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+    val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+    caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+}.getOrDefault(false)
+
 @Composable
 private fun SenreiGithubAvatar(
     size: androidx.compose.ui.unit.Dp,
@@ -1942,8 +1949,14 @@ private fun SenreiGithubAvatar(
 ) {
     val context = LocalContext.current
     val request = remember(SenreiAvatarUrl) {
+        val online = isNetworkAvailable(context)
+        val bucket = System.currentTimeMillis() / 300_000L
+        val targetUrl = if (online) "$SenreiAvatarUrl&_=$bucket" else SenreiAvatarUrl
         ImageRequest.Builder(context)
-            .data(SenreiAvatarUrl)
+            .data(targetUrl)
+            .diskCacheKey(SenreiAvatarUrl)
+            .diskCachePolicy(if (online) coil3.request.CachePolicy.WRITE_ONLY else coil3.request.CachePolicy.ENABLED)
+            .memoryCachePolicy(if (online) coil3.request.CachePolicy.WRITE_ONLY else coil3.request.CachePolicy.ENABLED)
             .crossfade(true)
             .build()
     }
@@ -1971,13 +1984,14 @@ private fun SenreiGithubAvatar(
 }
 
 private fun PopupSheetState.showAboutVerseSheet() {
+    val popup = this
     show(buttonBar = { SheetPrimaryButton(text = stringResource(R.string.done), onClick = ::dismiss) }) {
-        AboutVerseSheetContent()
+        AboutVerseSheetContent(popup = popup)
     }
 }
 
 @Composable
-private fun AboutVerseSheetContent() {
+private fun AboutVerseSheetContent(popup: PopupSheetState) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -2238,6 +2252,38 @@ private fun AboutVerseSheetContent() {
                 title = stringResource(R.string.about_verse_bitchord_title),
                 subtitle = stringResource(R.string.about_verse_bitchord_desc),
                 onClick = { context.openDevUrl("https://github.com/TeamBitChord/BitChord") },
+            )
+        }
+
+        // 3.5 Check for Updates Action Pill
+        val updateInteraction = remember { MutableInteractionSource() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = stageModifier(0.40f, 0.96f)
+                .fillMaxWidth()
+                .tactilePressScale(updateInteraction)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.13f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                .clickable(interactionSource = updateInteraction, indication = RemoteFocus) {
+                    popup.showUpdateSheet(com.mochyy.mochymusic.core.updater.UpdateState.Checking)
+                }
+                .padding(vertical = 12.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.sync),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.about_verse_check_updates),
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = Color.White,
             )
         }
 

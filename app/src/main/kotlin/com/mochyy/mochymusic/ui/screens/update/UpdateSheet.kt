@@ -203,8 +203,8 @@ private fun ColumnScope.UpdateSheetContent(
         getLatestRelease(UpdateChannel.Release).onSuccess { latestRelease = it }
         getPreviousRelease(channel).onSuccess { previous = it }
     }
-    // the shared copy answers instantly when the app already checked on launch, and again after a channel switch
-    LaunchedEffect(channel) { refresh(force = false) }
+    // force a live check when opened directly in Checking state (e.g. manual Check for Updates button)
+    LaunchedEffect(channel) { refresh(force = initialState is UpdateState.Checking) }
     val checkAgain: () -> Unit = {
         if (state !is UpdateState.Checking) {
             state = UpdateState.Checking

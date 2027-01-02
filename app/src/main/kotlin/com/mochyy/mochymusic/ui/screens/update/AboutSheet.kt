@@ -1124,9 +1124,20 @@ private fun GithubAvatar(
     val context = LocalContext.current
     val request =
         remember(url) {
+            val online = runCatching {
+                val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }.getOrDefault(false)
+            val bucket = System.currentTimeMillis() / 300_000L
+            val sep = if ('?' in url) '&' else '?'
+            val targetUrl = if (online) "$url${sep}_=$bucket" else url
             ImageRequest
                 .Builder(context)
-                .data(url)
+                .data(targetUrl)
+                .diskCacheKey(url)
+                .diskCachePolicy(if (online) coil3.request.CachePolicy.WRITE_ONLY else coil3.request.CachePolicy.ENABLED)
+                .memoryCachePolicy(if (online) coil3.request.CachePolicy.WRITE_ONLY else coil3.request.CachePolicy.ENABLED)
                 .crossfade(true)
                 .build()
         }
