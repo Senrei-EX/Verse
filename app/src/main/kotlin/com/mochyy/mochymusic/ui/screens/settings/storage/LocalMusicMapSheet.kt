@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.constants.LocalSourceQualityTier
 import com.mochyy.mochymusic.playback.LocalMapCandidate
+import com.mochyy.mochymusic.playback.LocalMapScanResult
 import com.mochyy.mochymusic.playback.LocalMusicSourceIndex
 import com.mochyy.mochymusic.ui.component.PopupSheetState
 import com.mochyy.mochymusic.ui.component.SheetLabel
@@ -52,6 +53,7 @@ fun PopupSheetState.showLocalMusicMapSheet(
 ) {
     val selectedIds = mutableStateListOf<String>()
     var candidates by mutableStateOf<List<LocalMapCandidate>>(emptyList())
+    var scanResult by mutableStateOf<LocalMapScanResult?>(null)
     var loading by mutableStateOf(true)
     var applying by mutableStateOf(false)
 
@@ -85,10 +87,11 @@ fun PopupSheetState.showLocalMusicMapSheet(
     ) {
         LaunchedEffect(tier) {
             loading = true
-            val found = index.scanCandidateMatches(tier)
-            candidates = found
+            val result = index.scanCandidateMatchesWithDiagnostics(tier)
+            scanResult = result
+            candidates = result.candidates
             selectedIds.clear()
-            selectedIds.addAll(found.map { it.song.id })
+            selectedIds.addAll(result.candidates.map { it.song.id })
             loading = false
         }
 
@@ -109,6 +112,24 @@ fun PopupSheetState.showLocalMusicMapSheet(
                 fontSize = 12.5.sp,
                 lineHeight = 16.sp,
             )
+            if (!loading) {
+                scanResult?.let { r ->
+                    val diagParts = buildList {
+                        add("Checked ${r.eligibleCatalogSongs} Library songs")
+                        if (r.skippedDuration > 0) add("${r.skippedDuration} duration >±2s")
+                        if (r.skippedQuality > 0) add("${r.skippedQuality} below quality")
+                        if (r.skippedArtistOrVersion > 0) add("${r.skippedArtistOrVersion} artist/version")
+                        if (r.skippedNoTitle > 0) add("${r.skippedNoTitle} not in /Music")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = diagParts.joinToString(" · "),
+                        color = Color.White.copy(alpha = 0.46f),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
             Spacer(Modifier.height(14.dp))
 
             when {

@@ -63,15 +63,19 @@ data class IndexedLocalTrack(
     val normalizedTitle: String,
     val versionTags: Set<String>,
 ) {
+    val isAlac: Boolean
+        get() = extension in Mp4Extensions && bitrateKbps >= 500
+
     val isLossless: Boolean
         get() = extension in LosslessExtensions ||
+            isAlac ||
             mimeType.contains("flac", ignoreCase = true) ||
             mimeType.contains("wav", ignoreCase = true) ||
             mimeType.contains("alac", ignoreCase = true)
 
     val qualityLabel: String
         get() {
-            val codec = extension.uppercase(Locale.US).ifBlank { "AUDIO" }
+            val codec = if (isAlac) "ALAC" else extension.uppercase(Locale.US).ifBlank { "AUDIO" }
             return when {
                 isLossless && sampleRateHz != null && sampleRateHz > 0 -> {
                     val khz = sampleRateHz / 1000.0
@@ -85,6 +89,7 @@ data class IndexedLocalTrack(
 
     companion object {
         private val LosslessExtensions = setOf("flac", "wav", "alac", "aif", "aiff", "wv", "ape")
+        private val Mp4Extensions = setOf("m4a", "mp4")
     }
 }
 
@@ -100,6 +105,16 @@ data class LocalIndexStatus(
 data class LocalMapCandidate(
     val song: Song,
     val track: IndexedLocalTrack,
+)
+
+@Immutable
+data class LocalMapScanResult(
+    val candidates: List<LocalMapCandidate>,
+    val eligibleCatalogSongs: Int,
+    val skippedDuration: Int,
+    val skippedQuality: Int,
+    val skippedArtistOrVersion: Int,
+    val skippedNoTitle: Int,
 )
 
 @Singleton
@@ -229,8 +244,10 @@ class LocalMusicSourceIndex @Inject constructor(
                                 if (!LocalFileNames.canPlay(displayName, mimeType.ifBlank { null })) continue
 
                                 val relPath = if (relPathCol >= 0) cursor.getString(relPathCol).orEmpty() else ""
-                                // Skip Verse's own auto-export folder so exported downloads aren't double-indexed
-                                if (relPath.lowercase(Locale.US).contains(verseExportMarker)) continue
+                                val relLower = relPath.lowercase(Locale.US)
+                                // Strictly restrict indexing to /Music (+ all subfolders inside /Music), excluding Verse's own auto-export folder
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isInsideMusicFolder(relPath)) continue
+                                if (relLower.contains(verseExportMarker)) continue
 
                                 val id = cursor.getLong(idCol)
                                 val uri = ContentUris.withAppendedId(collection, id).toString()
@@ -340,7 +357,7 @@ class LocalMusicSourceIndex @Inject constructor(
         val targetVersions = extractVersionTags(title)
         val targetArtists = artists
             .flatMap { splitArtists(it) }
-            .filter { it.length >= 2 }
+            .filter { it.isNotEmpty() }
             .toSet()
 
         var best: IndexedLocalTrack? = null
@@ -364,27 +381,75 @@ class LocalMusicSourceIndex @Inject constructor(
         return best
     }
 
-    suspend fun scanCandidateMatches(tier: LocalSourceQualityTier): List<LocalMapCandidate> = withContext(Dispatchers.IO) {
+    suspend fun scanCandidateMatches(tier: LocalSourceQualityTier): List<LocalMapCandidate> =
+        scanCandidateMatchesWithDiagnostics(tier).candidates
+
+    suspend fun scanCandidateMatchesWithDiagnostics(tier: LocalSourceQualityTier): LocalMapScanResult = withContext(Dispatchers.IO) {
         ensureLoaded()
         refreshIndex(force = false)
         val all = database.allSongs().first()
         val ignored = ignoredIds
         val candidates = ArrayList<LocalMapCandidate>()
+        var eligible = 0
+        var skippedDuration = 0
+        var skippedQuality = 0
+        var skippedArtistOrVersion = 0
+        var skippedNoTitle = 0
+
         for (song in all) {
             val entity = song.song
             if (entity.id.startsWith("LOCAL_")) continue
             if (entity.isLocal || entity.isDownloaded) continue
             if (entity.id in ignored || entity.duration <= 0) continue
+            eligible++
+            val artistNames = song.artists.map { it.name }
             val match = findBestMatch(
                 songId = entity.id,
                 title = entity.title,
-                artists = song.artists.map { it.name },
+                artists = artistNames,
                 durationSec = entity.duration,
                 tier = tier,
-            ) ?: continue
-            candidates += LocalMapCandidate(song = song, track = match)
+            )
+            if (match != null) {
+                candidates += LocalMapCandidate(song = song, track = match)
+                continue
+            }
+            val normTitle = normalizeTitle(entity.title)
+            val titleMatches = if (normTitle.isBlank()) null else byTitle[normTitle]
+            if (titleMatches.isNullOrEmpty()) {
+                skippedNoTitle++
+                continue
+            }
+            val targetVersions = extractVersionTags(entity.title)
+            val targetArtists = artistNames
+                .flatMap { splitArtists(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            val byArtistAndVersion = titleMatches.filter { track ->
+                track.versionTags == targetVersions &&
+                    (targetArtists.isEmpty() || artistsMatch(targetArtists, track))
+            }
+            if (byArtistAndVersion.isEmpty()) {
+                skippedArtistOrVersion++
+                continue
+            }
+            val byDuration = byArtistAndVersion.filter { track ->
+                abs(track.durationSec - entity.duration) <= MAX_DURATION_DELTA_SEC
+            }
+            if (byDuration.isEmpty()) {
+                skippedDuration++
+            } else {
+                skippedQuality++
+            }
         }
-        candidates.sortedBy { it.song.song.title.lowercase(Locale.getDefault()) }
+        LocalMapScanResult(
+            candidates = candidates.sortedBy { it.song.song.title.lowercase(Locale.getDefault()) },
+            eligibleCatalogSongs = eligible,
+            skippedDuration = skippedDuration,
+            skippedQuality = skippedQuality,
+            skippedArtistOrVersion = skippedArtistOrVersion,
+            skippedNoTitle = skippedNoTitle,
+        )
     }
 
     suspend fun applyMappings(candidates: List<LocalMapCandidate>): Int = withContext(Dispatchers.IO) {
@@ -569,28 +634,41 @@ class LocalMusicSourceIndex @Inject constructor(
         val localArtists = splitArtists(localRaw)
         if (localArtists.isEmpty()) return false
         return localArtists.any { local ->
+            val localCompact = local.replace(" ", "")
             targetArtists.any { target ->
-                local == target || (local.length >= 4 && target.contains(local)) || (target.length >= 4 && local.contains(target))
+                val targetCompact = target.replace(" ", "")
+                local == target ||
+                    (localCompact.length >= 2 && localCompact == targetCompact) ||
+                    (local.length >= 4 && target.contains(local)) ||
+                    (target.length >= 4 && local.contains(target))
             }
         }
     }
 
     private fun splitArtists(raw: String): List<String> =
-        stripAccents(raw.lowercase(Locale.US))
+        normalizeUnicode(raw.lowercase(Locale.ROOT))
+            .replace(ArtistNoiseSuffixRegex, " ")
+            .replace(ApostropheRegex, "")
+            .replace(AbbrevDotsRegex) { it.value.replace(".", "") }
             .split(ArtistSplitRegex)
-            .map { it.replace(NonAlnumRegex, " ").trim().replace(MultiSpaceRegex, " ") }
+            .map { it.replace(NonWordRegex, " ").trim().replace(MultiSpaceRegex, " ") }
             .filter { it.isNotBlank() && it != "unknown artist" && it != "unknown" }
 
     private fun normalizeTitle(raw: String): String {
-        var s = stripAccents(raw.lowercase(Locale.US))
+        var s = normalizeUnicode(raw.lowercase(Locale.ROOT))
+        s = s.replace(TrackPrefixRegex, "")
         s = s.replace(NoiseParensRegex, " ")
+        s = s.replace(DashNoiseSuffixRegex, " ")
         s = s.replace(FeatSuffixRegex, " ")
-        s = s.replace(NonAlnumRegex, " ")
+        s = s.replace("&", " and ")
+        s = s.replace(ApostropheRegex, "")
+        s = s.replace(AbbrevDotsRegex) { it.value.replace(".", "") }
+        s = s.replace(NonWordRegex, " ")
         return s.replace(MultiSpaceRegex, " ").trim()
     }
 
     private fun extractVersionTags(raw: String): Set<String> {
-        val lower = stripAccents(raw.lowercase(Locale.US))
+        val lower = normalizeUnicode(raw.lowercase(Locale.ROOT))
         val found = HashSet<String>()
         for ((key, regex) in VersionTagPatterns) {
             if (regex.containsMatchIn(lower)) found += key
@@ -598,8 +676,12 @@ class LocalMusicSourceIndex @Inject constructor(
         return found
     }
 
-    private fun stripAccents(input: String): String =
-        Normalizer.normalize(input, Normalizer.Form.NFD).replace(CombiningMarksRegex, "")
+    // NFKC normalizes full-width CJK forms; stripping only Latin combining marks preserves Japanese dakuten, Hangul, Arabic, Thai, Cyrillic, etc.; NFC recomposes cleanly
+    private fun normalizeUnicode(input: String): String {
+        val compat = Normalizer.normalize(input, Normalizer.Form.NFKC)
+        val stripped = Normalizer.normalize(compat, Normalizer.Form.NFD).replace(CombiningMarksRegex, "")
+        return Normalizer.normalize(stripped, Normalizer.Form.NFC)
+    }
 
     private fun mimeFallback(ext: String): String = when (ext) {
         "flac" -> "audio/flac"
@@ -611,22 +693,35 @@ class LocalMusicSourceIndex @Inject constructor(
         else -> "audio/*"
     }
 
+    private fun isInsideMusicFolder(relativePath: String): Boolean {
+        val lower = relativePath.trim().replace('\\', '/').trimStart('/').lowercase(Locale.US)
+        return lower == "music" || lower == "music/" || lower.startsWith("music/")
+    }
+
     private fun loadIndex(): List<IndexedLocalTrack> = runCatching {
         if (!indexFile.exists()) return emptyList()
-        val arr = JSONArray(indexFile.readText())
+        val raw = indexFile.readText().trimStart()
+        val arr = if (raw.startsWith("{")) {
+            JSONObject(raw).optJSONArray("tracks") ?: return emptyList()
+        } else {
+            JSONArray(raw)
+        }
+        val verseExportMarker = VerseMusicSubfolder.lowercase(Locale.US)
         val out = ArrayList<IndexedLocalTrack>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val versions = HashSet<String>()
-            val vArr = o.optJSONArray("v")
-            if (vArr != null) {
-                for (j in 0 until vArr.length()) vArr.optString(j).takeIf { it.isNotBlank() }?.let { versions += it }
-            }
+            val relPath = o.optString("p")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isInsideMusicFolder(relPath)) continue
+            if (relPath.lowercase(Locale.US).contains(verseExportMarker)) continue
+            val rawTitle = o.optString("t")
+            // Always recompute normalizedTitle & versionTags from rawTitle so matcher upgrades take effect with zero re-probing
+            val normalized = normalizeTitle(rawTitle)
+            if (normalized.isBlank()) continue
             out += IndexedLocalTrack(
                 uri = o.getString("u"),
                 displayName = o.optString("d"),
-                relativePath = o.optString("p"),
-                title = o.optString("t"),
+                relativePath = relPath,
+                title = rawTitle,
                 artist = o.optString("a"),
                 durationSec = o.optInt("s"),
                 mimeType = o.optString("m"),
@@ -635,8 +730,8 @@ class LocalMusicSourceIndex @Inject constructor(
                 sampleRateHz = o.optInt("r").takeIf { it > 0 },
                 sizeBytes = o.optLong("z"),
                 dateModifiedSec = o.optLong("dm"),
-                normalizedTitle = o.optString("nt"),
-                versionTags = versions,
+                normalizedTitle = normalized,
+                versionTags = extractVersionTags(rawTitle),
             )
         }
         out
@@ -663,7 +758,10 @@ class LocalMusicSourceIndex @Inject constructor(
                     .put("v", JSONArray(t.versionTags.toList())),
             )
         }
-        indexFile.writeText(arr.toString())
+        val root = JSONObject()
+            .put("ver", INDEX_CACHE_VERSION)
+            .put("tracks", arr)
+        indexFile.writeText(root.toString())
     }
 
     private fun loadStringSet(file: File): Set<String> = runCatching {
@@ -680,12 +778,21 @@ class LocalMusicSourceIndex @Inject constructor(
 
     companion object {
         const val MAX_DURATION_DELTA_SEC = 2
+        private const val INDEX_CACHE_VERSION = 3
         private val CombiningMarksRegex = Regex("\\p{InCombiningDiacriticalMarks}+")
-        private val NonAlnumRegex = Regex("[^a-z0-9\\s]+")
+        // Preserves letters and digits across ALL Unicode scripts (Japanese, Korean, Chinese, Cyrillic, Arabic, Thai, Greek, Devanagari, Latin, etc.)
+        private val NonWordRegex = Regex("[^\\p{L}\\p{Nd}\\s]+")
         private val MultiSpaceRegex = Regex("\\s+")
-        private val ArtistSplitRegex = Regex("[,;&/]+|\\b(?:feat\\.?|ft\\.?|with|x|and)\\b")
+        private val ApostropheRegex = Regex("['’`]")
+        private val AbbrevDotsRegex = Regex("(?:[a-z]\\.){2,}[a-z]?")
+        private val TrackPrefixRegex = Regex("^\\s*(?:\\d{1,2}-)?\\d{1,2}\\s*[.\\-)]\\s+")
+        private val ArtistNoiseSuffixRegex = Regex("\\s*-\\s*topic$|\\b(?:vevo|official)\\b")
+        private val ArtistSplitRegex = Regex("[,;&/、・／]+|\\b(?:feat\\.?|ft\\.?|with|x|and)\\b")
         private val NoiseParensRegex = Regex(
-            "[\\(\\[]\\s*(?:official\\s*(?:audio|video|music\\s*video|lyric\\s*video|visualizer)|lyrics?|audio|video|hd|hq|4k|explicit|clean|remaster(?:ed)?(?:\\s*\\d{4})?|deluxe(?:\\s*edition)?|(?:feat|ft)\\.?[^\\)\\]]*)\\s*[\\)\\]]",
+            "[\\(\\[【「]\\s*(?:official\\s*(?:audio|video|music\\s*video|lyric\\s*video|visualizer)|lyrics?|audio|video|hd|hq|4k|explicit|clean|remaster(?:ed)?(?:\\s*\\d{4})?|\\d{4}\\s*remaster(?:ed)?|deluxe(?:\\s*edition)?|single\\s*version|album\\s*version|radio\\s*edit|bonus\\s*track|(?:feat|ft|with|from)\\.?[^\\)\\]】」]*)\\s*[\\)\\]】」]",
+        )
+        private val DashNoiseSuffixRegex = Regex(
+            "\\s+-\\s+(?:remaster(?:ed)?(?:\\s+\\d{4})?|\\d{4}\\s+remaster(?:ed)?|single\\s+version|album\\s+version|radio\\s+edit|bonus\\s+track|deluxe(?:\\s+edition)?|explicit|clean|from\\s+.*)$",
         )
         private val FeatSuffixRegex = Regex("\\s+(?:feat|ft)\\.?\\s+.*$")
         private val VersionTagPatterns: List<Pair<String, Regex>> = listOf(

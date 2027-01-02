@@ -2,6 +2,15 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.1.1] — Animus
+
+### Local `/Music` Source Accuracy & Multilingual Fixes
+- **Full Unicode multilingual matching**: replaced ASCII-only title/artist sanitization with Unicode-aware `NFKC → strip Latin diacritics → NFC` normalization (`\p{L}\p{Nd}`), fixing dropped matches across Japanese, Korean, Chinese, Cyrillic, Arabic, Thai, Greek, and other non-Latin libraries (including CJK brackets/separators and 1–2 character artist names).
+- **Strict `/Music`-only scanning**: locked `LocalMusicSourceIndex` on Android 10+ strictly to `/Music` and its subfolders (excluding `Music/Verse/Downloaded`), automatically ignoring non-music folders (`Download/`, `Recordings/`, voice notes, etc.) and purging stale non-`/Music` cache entries on upgrade.
+- **ALAC `.m4a` Lossless detection**: recognizes `.m4a`/`.mp4` files at `≥ 500 kbps` as Lossless (`ALAC`) across *Lossless Only* and quality badges.
+- **Smarter title & artist normalization**: strips leading track numbers (`01. `, `03 - `), dash suffixes (`- Remastered`, `- Single Version`, `- Radio Edit`, `- From ...`), apostrophes, abbreviation dots (`T.R.I.A.D` ↔ `TRIAD`), and YouTube channel suffixes (`- Topic`, `VEVO`, `Official`).
+- **Scan diagnostics**: added a concise breakdown line in *Map `/Music` to Offline* showing how many Library songs were checked and why unmatched items were skipped (`duration >±2s`, `below quality`, `artist/version`, `not in /Music`).
+
 ## [v2.1.0] — Animus
 
 ### Local `/Music` Library as Priority Source
