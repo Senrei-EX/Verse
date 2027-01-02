@@ -2,6 +2,20 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.0.2] — Animus
+
+### Player Gestures
+- **Interactive hold-and-drag gestures**: upgraded Verse Signature's swipe-down (minimize to Mini Player), swipe-up (cover morph into Fullscreen Lyrics or Queue), and Lyrics/Queue header swipe-down so every transition tracks the finger 1:1, can be held mid-gesture, and cancels smoothly back into place if reversed before release.
+
+### Home & Library Experience
+- **Live 20-track History**: switched Home's *History* shelf to a live reactive query of the 20 most recently played unique tracks with the currently playing track pinned at `#1` (while keeping the 30-second listening stats threshold unchanged), and focused *Recently Played* on collection context (Albums, Playlists & Liked Songs).
+- **Refined liked indicator on Home**: moved the liked mark off track titles to a subtle monochrome silver heart (`12dp`) on the right side before `•••`, keeping long titles uncluttered.
+- **Redesigned Similar Artists cards**: fixed data grouping so similar artists are properly displayed instead of dropped, renamed the shelf to **Similar Artists**, and replaced the overflowing card with a compact, balanced 2×2 grid of tappable circular artist cards plus an optional featured-playlists pill.
+- **2-Zone Home layout**: reorganized the default Home order into **Personal** (*Recently Played · Pinned · History · Most Played · Don't Forget These Songs · Your Playlists*) followed by **Discovery** (*Recommended For You · Similar Artists · Categories · From the Community · Live Shows & Music Videos · Discover Feed*), bringing *History*, *Forgotten Favorites*, and *Your Playlists* near the top while staying fully customizable in *Edit Home*.
+
+### Open Hub
+- **Cleaner About Verse card**: removed the outer `by Senrei` pill from the Open Hub *About Verse* banner while keeping the full Creator & Maintainer spotlight card inside *About Verse* and *About App*.
+
 ## [v2.0.1] — Animus
 
 ### Media Notification
