@@ -145,7 +145,18 @@ class HomeViewModel @Inject constructor(
 
     val mostPlayedSongsForHome = MutableStateFlow<List<Song>?>(null)
 
-    val recentHistorySongs = MutableStateFlow<List<Song>?>(null)
+    private val hideVideoSongsFlow = context.dataStore.data
+        .map { it[HideVideoSongsKey] ?: false }
+        .distinctUntilChanged()
+
+    val recentHistorySongs: StateFlow<List<Song>?> = combine(
+        database.recentlyPlayedSongs(limit = 20),
+        hideVideoSongsFlow,
+    ) { songs, hideVideo ->
+        songs.filterVideoSongs(hideVideo).distinctBy { it.id }.take(20)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
 
     // prepare the reel away from the first frame and only while the carousel needs it
     val gachaPool = combine(
@@ -537,16 +548,18 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun loadRecentlyPlayed() {
-        val songs = database.recentlyPlayedSongs(limit = 8).first()
-        val albums = database.recentlyPlayedAlbums(limit = 6).first()
-        val playlists = database.recentlyPlayedPlaylists(limit = 6).first()
+        val albums = database.recentlyPlayedAlbums(limit = 10).first()
+        val playlists = database.recentlyPlayedPlaylists(limit = 10).first()
 
         val merged = mutableListOf<LocalItem>()
-        val maxLen = maxOf(songs.size, albums.size, playlists.size)
+        val maxLen = maxOf(albums.size, playlists.size)
         for (i in 0 until maxLen) {
-            songs.getOrNull(i)?.let { merged.add(it) }
             albums.getOrNull(i)?.let { merged.add(it) }
             playlists.getOrNull(i)?.let { merged.add(it) }
+        }
+        // Only fall back to individual songs if the user has no recently played albums or playlists yet
+        if (merged.isEmpty()) {
+            merged.addAll(database.recentlyPlayedSongs(limit = 8).first())
         }
 
         val lastPlayedLikedSongs = context.dataStore.get(LastPlayedLikedSongsTimeKey, 0L)
@@ -572,10 +585,6 @@ class HomeViewModel @Inject constructor(
             .filterVideoSongs(hideVideoSongs)
             .distinctBy { it.id }
             .take(20)
-    }
-
-    private suspend fun loadRecentHistory() {
-        recentHistorySongs.value = database.recentEvents(15).first().map { it.song }.distinctBy { it.id }
     }
 
     private suspend fun loadAllTimeHits() {
@@ -698,7 +707,6 @@ class HomeViewModel @Inject constructor(
             val quickJob = launch(Dispatchers.IO) { if (picksOn) getQuickPicks() else quickPicks.value = emptyList() }
             val recentJob = launch(Dispatchers.IO) { loadRecentlyPlayed() }
             val mostJob = launch(Dispatchers.IO) { if (picksOn) loadMostPlayedForHome() else mostPlayedSongsForHome.value = emptyList() }
-            val historyJob = launch(Dispatchers.IO) { loadRecentHistory() }
             val forgottenDef = async(Dispatchers.IO) {
                 if (!picksOn) emptyList() else database.forgottenFavorites().first().distinctBy { it.id }
                     .filterVideoSongs(hideVideoSongs).shuffled().take(20)
@@ -756,7 +764,6 @@ class HomeViewModel @Inject constructor(
             quickJob.join()
             recentJob.join()
             mostJob.join()
-            historyJob.join()
         }
     }
 
@@ -868,11 +875,15 @@ class HomeViewModel @Inject constructor(
 
             nonNullResults.forEach { rec ->
                 val seed = rec.title
-                rec.items.forEach { item ->
-                    when {
-                        item is ArtistItem -> addToGroup(item.id ?: item.title, item.title, item.thumbnail, item.id, null)
-                        seed is com.mochyy.mochymusic.db.entities.Artist -> addToGroup(seed.id, seed.title, seed.thumbnailUrl, seed.id, item)
-                        else -> {
+                when (seed) {
+                    is com.mochyy.mochymusic.db.entities.Artist -> {
+                        rec.items.forEach { item ->
+                            if (item is ArtistItem && item.id == seed.id) return@forEach
+                            addToGroup(seed.id, seed.title, seed.thumbnailUrl, seed.id, item)
+                        }
+                    }
+                    else -> {
+                        rec.items.forEach { item ->
                             val itemArtist = when (item) {
                                 is SongItem -> item.artists.firstOrNull()
                                 is AlbumItem -> item.artists?.firstOrNull()
@@ -887,16 +898,19 @@ class HomeViewModel @Inject constructor(
             }
 
             artistListItems.value = groups.values
-                .filter { it.items.isNotEmpty() }
-                .map {
+                .mapNotNull { acc ->
+                    val similarArtists = acc.items.filterIsInstance<ArtistItem>().distinctBy { it.id }.take(4)
+                    val supporting = acc.items.filterNot { it is ArtistItem }.distinctBy { it.id }.take(4)
+                    val combined = similarArtists + supporting
+                    if (combined.isEmpty()) return@mapNotNull null
                     ArtistGroup(
-                        artistName = it.artistName,
-                        artistId = it.artistId,
-                        artistThumbnailUrl = it.artistThumbnailUrl,
-                        items = it.items.take(5)
+                        artistName = acc.artistName,
+                        artistId = acc.artistId,
+                        artistThumbnailUrl = acc.artistThumbnailUrl,
+                        items = combined,
                     )
                 }
-                .shuffled()
+                .sortedByDescending { group -> group.items.count { it is ArtistItem } }
                 .take(15)
         }
     }

@@ -93,7 +93,7 @@ fun OnDeviceMarks(songId: String?, modifier: Modifier = Modifier, iconSize: Dp =
 }
 
 @Composable
-private fun rememberSongLiked(songId: String?): Boolean {
+internal fun rememberSongLiked(songId: String?): Boolean {
     if (songId == null) return false
     val database = LocalDatabase.current
     val liked by remember(database, songId) {
@@ -111,7 +111,6 @@ fun TitleWithMarks(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val isLiked = rememberSongLiked(songId)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         Text(
             text = text,
@@ -121,16 +120,6 @@ fun TitleWithMarks(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        if (isLiked) {
-            Icon(
-                painter = painterResource(R.drawable.favorite),
-                contentDescription = null,
-                tint = Color(0xFFFF375F).copy(alpha = 0.85f),
-                modifier = Modifier
-                    .padding(start = 5.dp)
-                    .size(11.dp),
-            )
-        }
         OnDeviceMarks(songId, iconSize = 14.dp, badgeHeight = 13.dp, modifier = Modifier.padding(start = 6.dp))
     }
 }

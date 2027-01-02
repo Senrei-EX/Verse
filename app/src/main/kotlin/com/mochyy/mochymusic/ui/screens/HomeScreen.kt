@@ -713,6 +713,35 @@ fun HomeScreen(
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
     val mostPlayedSongsForHome by viewModel.mostPlayedSongsForHome.collectAsStateWithLifecycle()
     val recentHistorySongs by viewModel.recentHistorySongs.collectAsStateWithLifecycle()
+    val currentPlayingMeta = mediaMetadataState.value
+    val liveHistorySongs = remember(currentPlayingMeta, recentHistorySongs) {
+        val dbHistory = recentHistorySongs.orEmpty()
+        val activeSong = currentPlayingMeta?.let { meta ->
+            dbHistory.firstOrNull { it.id == meta.id } ?: Song(
+                song = meta.toSongEntity(),
+                unorderedArtists = meta.artists.mapIndexed { idx, a ->
+                    com.mochyy.mochymusic.db.entities.ArtistEntity(
+                        id = a.id ?: "meta_${meta.id}_$idx",
+                        name = a.name,
+                    )
+                },
+                album = meta.album?.let {
+                    com.mochyy.mochymusic.db.entities.AlbumEntity(
+                        id = it.id,
+                        title = it.title,
+                        songCount = 0,
+                        duration = 0,
+                    )
+                },
+            )
+        }
+        buildList {
+            if (activeSong != null) add(activeSong)
+            dbHistory.forEach { song ->
+                if (song.id != activeSong?.id) add(song)
+            }
+        }.take(20)
+    }
     val artistListItems by viewModel.artistListItems.collectAsStateWithLifecycle()
     val allTimeHits by viewModel.allTimeHits.collectAsStateWithLifecycle()
     val liveRow by viewModel.liveRow.collectAsStateWithLifecycle()
@@ -1176,6 +1205,7 @@ fun HomeScreen(
                         YouTubeQueue.forSong(item.endpoint, item.toMediaMetadata())
                     )
                     is AlbumItem -> navController.navigate("album/${item.id}")
+                    is ArtistItem -> navController.navigate("artist/${item.id}")
                     is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
                     else -> {}
                 }
@@ -1250,22 +1280,22 @@ fun HomeScreen(
                 }
             }
 
+            // Zone 1: Personal listening & library (uninterrupted)
             if (recentlyPlayed?.isNotEmpty() == true) list.add(HomeSection.RecentlyPlayed)
             if (pinnedItems.isNotEmpty()) list.add(HomeSection.Pinned)
-            if (userRecommendedSongs.isNotEmpty()) list.add(HomeSection.RecommendedForYou)
+            if (liveHistorySongs.isNotEmpty()) list.add(HomeSection.History)
             if (mostPlayedSongsForHome?.isNotEmpty() == true) list.add(HomeSection.MostPlayed)
-            addCategories()
-            if (communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
-            if (recentHistorySongs?.isNotEmpty() == true) list.add(HomeSection.History)
-            addCategories()
-            // the two video banners sit apart, so the big frames break the feed up instead of piling up
-            if (liveRow?.isNotEmpty() == true) list.add(HomeSection.LiveShows)
+            if (forgottenFavorites?.isNotEmpty() == true) list.add(HomeSection.DontForgetTheseSongs)
+            if (accountPlaylists?.isNotEmpty() == true || localPlaylists?.isNotEmpty() == true) list.add(HomeSection.AccountPlaylists)
+
+            // Zone 2: Discovery & recommendations
+            if (userRecommendedSongs.isNotEmpty()) list.add(HomeSection.RecommendedForYou)
             addCategories()
             if (artistListItems?.isNotEmpty() == true) list.add(HomeSection.ArtistList)
             addCategories()
-            if (accountPlaylists?.isNotEmpty() == true || localPlaylists?.isNotEmpty() == true) list.add(HomeSection.AccountPlaylists)
+            if (communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
             addCategories()
-            if (forgottenFavorites?.isNotEmpty() == true) list.add(HomeSection.DontForgetTheseSongs)
+            if (liveRow?.isNotEmpty() == true) list.add(HomeSection.LiveShows)
             addCategories()
             if (musicVideoRow?.isNotEmpty() == true) list.add(HomeSection.MusicVideos)
             addCategories(categories.size)
@@ -1475,10 +1505,10 @@ fun HomeScreen(
                     HomeStyle.LISTEN_NOW -> {
                         item(key = "hero_listen_now", contentType = "hero_compact") {
                             // no glow under the launch bones; it fades in with the songs
-                            val startListeningSongs = remember(keepListening, recentHistorySongs, mostPlayedSongsForHome, forgottenFavorites) {
+                            val startListeningSongs = remember(keepListening, liveHistorySongs, mostPlayedSongsForHome, forgottenFavorites) {
                                 buildList<Song> {
                                     keepListening?.filterIsInstance<Song>()?.forEach { add(it) }
-                                    recentHistorySongs?.forEach { add(it) }
+                                    liveHistorySongs.forEach { add(it) }
                                     mostPlayedSongsForHome?.forEach { add(it) }
                                     forgottenFavorites?.forEach { add(it) }
                                 }
@@ -1623,7 +1653,7 @@ fun HomeScreen(
                             }
                         }
                         HomeSection.History -> {
-                            recentHistorySongs?.takeIf { it.isNotEmpty() }?.let { history ->
+                            liveHistorySongs.takeIf { it.isNotEmpty() }?.let { history ->
                                 emittedSection = true
                                 homeItem("history_title", revealSeen, "title") {
                                     HomeSectionTitle(

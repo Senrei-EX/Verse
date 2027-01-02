@@ -1009,7 +1009,11 @@
     <string name="downloaded">Downloaded</string>
     <string name="uploaded">Uploaded</string>
     <string name="dont_forget_these_songs">Don\'t forget these songs</string>
-    <string name="artist_list">Artist List</string>
+    <string name="artist_list">Similar Artists</string>
+    <plurals name="home_featured_in_playlists">
+        <item quantity="one">Featured in %1$d playlist</item>
+        <item quantity="other">Featured in %1$d playlists</item>
+    </plurals>
     <string name="music_videos_for_you">Music Videos for You</string>
     <string name="live_shows">Live Shows</string>
     <string name="home_because_you_like">Because you like</string>

@@ -43,6 +43,8 @@ import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.mochyy.mochymusic.modules.skin.SkinBlock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -66,6 +68,8 @@ internal class PlayerPages {
         motions[name] = motion
     }
 
+    fun page(name: String): PageMotions? = motions[name]
+
     fun other(than: String): PageMotions? = motions.entries.firstOrNull { it.key != than }?.value
 
     /** how far the cover is on its way into a page, 0 when it never left */
@@ -81,12 +85,14 @@ internal class PageMotions {
     val shown = Animatable(0f)
     val content = Animatable(0f)
     var isOpen by mutableStateOf(false)
+    var isDragging by mutableStateOf(false)
+    var isPeeking by mutableStateOf(false)
 
     /** the cover's way is part of this opening or closing */
     var flies by mutableStateOf(false)
-    val isFlying: Boolean get() = flies && (shown.isRunning || shown.value in 0.001f..0.999f)
+    val isFlying: Boolean get() = flies && (isDragging || shown.isRunning || shown.value in 0.001f..0.999f)
     val hidesSmallCover: Boolean get() = isFlying || shown.value < 0.001f
-    val hidesBigCover: Boolean get() = isFlying
+    val hidesBigCover: Boolean get() = isFlying && small != null
 
     /** the page took over from the other one, so its header is already there */
     var swaps by mutableStateOf(false)
@@ -94,10 +100,74 @@ internal class PageMotions {
     var small: LayoutCoordinates? by mutableStateOf(null)
     var smallCorner = 0f
 
+    fun beginInteractiveDrag(scope: CoroutineScope, canFly: () -> Boolean) {
+        swaps = false
+        isPeeking = true
+        isDragging = true
+        flies = canFly()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            shown.stop()
+            content.stop()
+        }
+    }
+
+    fun scrubTo(scope: CoroutineScope, progress: Float) {
+        val p = progress.coerceIn(0f, 1f)
+        val c = ((p - 0.32f) / 0.68f).coerceIn(0f, 1f)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            shown.snapTo(p)
+            content.snapTo(c)
+        }
+    }
+
+    fun endInteractiveDrag(
+        scope: CoroutineScope,
+        commitOpen: Boolean,
+        canFly: () -> Boolean,
+        onCommitState: (Boolean) -> Unit,
+    ) {
+        isDragging = false
+        onCommitState(commitOpen)
+        scope.launch {
+            if (commitOpen) {
+                flies = canFly()
+                coroutineScope {
+                    launch {
+                        try {
+                            shown.animateTo(1f, Lands)
+                        } finally {
+                            if (isOpen && shown.value >= 0.999f) {
+                                flies = false
+                                isPeeking = false
+                            }
+                        }
+                    }
+                    launch { content.animateTo(1f, Rises) }
+                }
+            } else {
+                flies = canFly()
+                coroutineScope {
+                    launch { content.animateTo(0f, Sinks) }
+                    launch {
+                        try {
+                            shown.animateTo(0f, Returns)
+                        } finally {
+                            if (!isOpen && shown.value < 0.001f) {
+                                flies = false
+                                isPeeking = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     suspend fun open(other: PageMotions?, isOnTop: Boolean, canFly: () -> Boolean) = coroutineScope {
-        swaps = other != null && other.shown.value > 0.5f && shown.value < 0.5f
+        val fromDrag = shown.value > 0.001f
+        swaps = !fromDrag && other != null && other.shown.value > 0.5f && shown.value < 0.5f
         // the page is laid out and drawn once before it moves, its first frame is the heavy one
-        repeat(2) { withFrameNanos { } }
+        if (!fromDrag) repeat(2) { withFrameNanos { } }
         flies = !swaps && canFly()
         // under the other page it's simply there, and that one fades away over it
         if (swaps && !isOnTop) {
@@ -107,11 +177,14 @@ internal class PageMotions {
                 try {
                     shown.animateTo(1f, if (swaps) Crossfade else Lands)
                 } finally {
-                    if (isOpen && shown.value >= 0.999f) flies = false
+                    if (isOpen && shown.value >= 0.999f) {
+                        flies = false
+                        isPeeking = false
+                    }
                 }
             }
         }
-        if (!swaps) delay(ContentLag)
+        if (!swaps && !fromDrag) delay(ContentLag)
         content.animateTo(1f, Rises)
     }
 
@@ -121,12 +194,14 @@ internal class PageMotions {
             flies = false
             if (isOnTop) {
                 shown.animateTo(0f, Crossfade)
+                isPeeking = false
                 return@coroutineScope
             }
             // it stays under the other until that one covers it, unless that one goes away too
             snapshotFlow { other.shown.value >= 0.999f || !other.isOpen }.first { it }
             if (other.isOpen) {
                 shown.snapTo(0f)
+                isPeeking = false
                 return@coroutineScope
             }
         }
@@ -135,7 +210,10 @@ internal class PageMotions {
         try {
             shown.animateTo(0f, Returns)
         } finally {
-            if (!isOpen && shown.value < 0.001f) flies = false
+            if (!isOpen && shown.value < 0.001f) {
+                flies = false
+                isPeeking = false
+            }
         }
     }
 }
@@ -148,6 +226,7 @@ internal fun rememberPageMotions(pages: PlayerPages, name: String, open: Boolean
         motion.isOpen = open
     }
     LaunchedEffect(motion, open) {
+        if (motion.isDragging) return@LaunchedEffect
         // the queue is drawn over the lyrics
         val isOnTop = name == QueuePageName
         val other = pages.other(name)

@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -50,6 +51,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -135,9 +138,10 @@ internal fun BitChordLyricsPage(
             .collect { currentOnCovered(it) }
     }
     val visible by remember(open, motion) {
-        derivedStateOf { open || motion.isFlying || motion.shown.value >= 0.001f }
+        derivedStateOf { open || motion.isPeeking || motion.isDragging || motion.isFlying || motion.shown.value >= 0.001f }
     }
     if (!visible) return
+    val pageScope = rememberCoroutineScope()
 
     val connection = LocalPlayerConnection.current ?: return
     val track by connection.uiState.trackInfo.collectAsState()
@@ -223,17 +227,46 @@ internal fun BitChordLyricsPage(
                                 .fillMaxWidth()
                                 .pointerInput(open) {
                                     if (!open) return@pointerInput
+                                    val velocityTracker = VelocityTracker()
+                                    val startSlopPx = 6.dp.toPx()
+                                    val scrubDistancePx = 220.dp.toPx()
+                                    val releaseSpeedPx = 300.dp.toPx()
                                     var pulled = 0f
-                                    var closed = false
+                                    var dragging = false
+                                    fun finishHeaderDrag(cancelled: Boolean) {
+                                        if (dragging) {
+                                            val velocityY = if (cancelled) 0f else velocityTracker.calculateVelocity().y
+                                            val shouldClose = !cancelled && (velocityY > releaseSpeedPx || (velocityY >= -releaseSpeedPx && pulled / scrubDistancePx >= 0.28f))
+                                            motion.endInteractiveDrag(
+                                                scope = pageScope,
+                                                commitOpen = !shouldClose,
+                                                canFly = { pages.big != null },
+                                            ) { stayedOpen ->
+                                                if (!stayedOpen) currentOnClose()
+                                            }
+                                        }
+                                        velocityTracker.resetTracking()
+                                        pulled = 0f
+                                        dragging = false
+                                    }
                                     detectVerticalDragGestures(
-                                        onDragStart = { pulled = 0f; closed = false },
-                                        onDragEnd = { pulled = 0f; closed = false },
-                                        onDragCancel = { pulled = 0f; closed = false },
-                                    ) { _, dy ->
-                                        pulled += dy
-                                        if (!closed && pulled > headerClosePx) {
-                                            closed = true
-                                            currentOnClose()
+                                        onDragStart = {
+                                            velocityTracker.resetTracking()
+                                            pulled = 0f
+                                            dragging = false
+                                        },
+                                        onDragEnd = { finishHeaderDrag(cancelled = false) },
+                                        onDragCancel = { finishHeaderDrag(cancelled = true) },
+                                    ) { change, dy ->
+                                        velocityTracker.addPointerInputChange(change)
+                                        pulled = (pulled + dy).coerceAtLeast(0f)
+                                        if (!dragging && pulled > startSlopPx) {
+                                            dragging = true
+                                            motion.beginInteractiveDrag(pageScope) { pages.big != null }
+                                        }
+                                        if (dragging) {
+                                            motion.scrubTo(pageScope, (1f - pulled / scrubDistancePx).coerceIn(0f, 1f))
+                                            change.consume()
                                         }
                                     }
                                 }

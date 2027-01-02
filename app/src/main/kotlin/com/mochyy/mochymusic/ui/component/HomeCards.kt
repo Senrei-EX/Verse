@@ -485,6 +485,16 @@ fun HomeTrackRow(
             }
         }
         trailing?.invoke()
+        if (rememberSongLiked(songId)) {
+            Icon(
+                painter = painterResource(R.drawable.favorite),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.46f),
+                modifier = Modifier
+                    .padding(end = if (onMoreClick != null) 4.dp else 8.dp)
+                    .size(12.dp),
+            )
+        }
         if (onMoreClick != null) Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
