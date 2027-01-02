@@ -55,8 +55,6 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import android.os.Build
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.offset
@@ -801,12 +799,20 @@ private fun PlayerSheet(
             val commitPx = with(density) { PageSwipeCommit.toPx() }
             val flingPx = with(density) { PageSwipeFling.toPx() }
             val bottomBarGuardPx = with(density) { 12.dp.toPx() }
+            val pageScrubPx = with(density) { 260.dp.toPx() }
+            val streamInfoTriggerPx = with(density) { 44.dp.toPx() }
+            val bitChordReleaseSpeedPx = with(density) { 300.dp.toPx() }
             object : ExpandedSwipe {
                 // summed per gesture because one move is too small to tell a vertical swipe from a horizontal one
                 private var sumStart = Offset.Unspecified
                 private var sum = Offset.Zero
                 private var mode = PlayerSwipe.NONE
                 private var travelled = 0f
+                // 0 = NONE, 1 = PAGE (Lyrics/Queue), 2 = STREAM_INFO
+                private var bitChordMode = 0
+                private var bitChordMotion: com.mochyy.mochymusic.ui.player.styles.PageMotions? = null
+                private var bitChordAction = com.mochyy.mochymusic.constants.BitChordSwipeUpAction.OFF
+                private var bitChordPulled = 0f
 
                 private fun distance() = (morph.cardRect?.top ?: (screenHeightPx * 0.85f)).coerceAtLeast(1f)
 
@@ -828,13 +834,44 @@ private fun PlayerSheet(
                 }
 
                 override fun onStart(start: Offset, drag: Offset): Boolean {
-                    if (!owned()) return false
                     if (start != sumStart) {
                         sumStart = start
                         sum = Offset.Zero
                     }
                     sum += drag
                     if (abs(sum.y) <= abs(sum.x)) return false
+
+                    if (!owned()) {
+                        // Only claim upward swipes on BitChord; downward swipes fall through to BottomSheet's native hold/dragHeld/release
+                        if (currentPlayerStyle != PlayerStyle.BITCHORD || studio.engaged || currentStylePageOpen || sum.y >= 0f) {
+                            return false
+                        }
+                        val action = currentBitChordSwipeUp
+                        return when (action) {
+                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS,
+                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.QUEUE -> {
+                                val pageName = if (action == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS) {
+                                    com.mochyy.mochymusic.ui.player.styles.LyricsPageName
+                                } else {
+                                    com.mochyy.mochymusic.ui.player.styles.QueuePageName
+                                }
+                                val target = stylePages.page(pageName) ?: return false
+                                bitChordMode = 1
+                                bitChordMotion = target
+                                bitChordAction = action
+                                bitChordPulled = sum.y - drag.y
+                                target.beginInteractiveDrag(studioScope) { stylePages.big != null }
+                                true
+                            }
+                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.STREAM_INFO -> {
+                                bitChordMode = 2
+                                bitChordAction = action
+                                bitChordPulled = sum.y - drag.y
+                                true
+                            }
+                            com.mochyy.mochymusic.constants.BitChordSwipeUpAction.OFF -> false
+                        }
+                    }
 
                     val up = sum.y < 0f
                     mode = when {
@@ -861,6 +898,18 @@ private fun PlayerSheet(
                 }
 
                 override fun onDrag(dy: Float) {
+                    if (bitChordMode == 1) {
+                        bitChordPulled += dy
+                        val p = (-bitChordPulled / pageScrubPx).coerceIn(0f, 1f)
+                        bitChordMotion?.scrubTo(studioScope, p)
+                        bitChordSwipeUpProgress.floatValue = p
+                        return
+                    }
+                    if (bitChordMode == 2) {
+                        bitChordPulled += dy
+                        bitChordSwipeUpProgress.floatValue = (-bitChordPulled / streamInfoTriggerPx).coerceIn(0f, 1.35f)
+                        return
+                    }
                     when (mode) {
                         PlayerSwipe.PULL, PlayerSwipe.PUSH -> transition.dragBy(-dy / distance())
                         else -> travelled += dy
@@ -868,6 +917,42 @@ private fun PlayerSheet(
                 }
 
                 override fun onEnd(velocityY: Float) {
+                    if (bitChordMode != 0) {
+                        val endedMode = bitChordMode
+                        val motion = bitChordMotion
+                        val chosen = bitChordAction
+                        val totalPulled = bitChordPulled
+                        bitChordMode = 0
+                        bitChordMotion = null
+                        bitChordPulled = 0f
+                        sumStart = Offset.Unspecified
+                        sum = Offset.Zero
+                        bitChordSwipeUpProgress.floatValue = 0f
+                        if (endedMode == 1) {
+                            val p = (-totalPulled / pageScrubPx).coerceIn(0f, 1f)
+                            val commit = velocityY < -bitChordReleaseSpeedPx || (velocityY <= bitChordReleaseSpeedPx && p >= 0.28f)
+                            motion?.endInteractiveDrag(
+                                scope = studioScope,
+                                commitOpen = commit,
+                                canFly = { stylePages.big != null },
+                            ) { opened ->
+                                if (opened) {
+                                    if (chosen == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS) {
+                                        styleQueueOpen = false
+                                        styleLyricsOpen = true
+                                    } else {
+                                        styleLyricsOpen = false
+                                        styleQueueOpen = true
+                                    }
+                                }
+                            }
+                        } else if (endedMode == 2) {
+                            if (velocityY != 0f && totalPulled < -streamInfoTriggerPx) {
+                                showStreamInfo = true
+                            }
+                        }
+                        return
+                    }
                     val finished = mode
                     mode = PlayerSwipe.NONE
                     sumStart = Offset.Unspecified
@@ -1043,7 +1128,7 @@ private fun PlayerSheet(
             expandedSwipe = swipe,
             collapsedSwipe = miniSwipe,
             // the full video mode closes, opens its pane and scrolls by itself; the sheet read its swipes upright and fought its lists for them
-            dragsWhenOpen = { currentPlayerStyle != PlayerStyle.VIDEO },
+            dragsWhenOpen = { currentPlayerStyle != PlayerStyle.VIDEO && !currentPlayerStyle.isBedside },
             onTouchActivity = handleState::onTouchActivity,
             pureBlack = pureBlack,
             sharedContent = {
@@ -1124,8 +1209,6 @@ private fun PlayerSheet(
                 val styleOpen by remember(state) {
                     derivedStateOf { state.isExpanded || (state.isExpandedOrExpanding && state.progress > 0.9f) }
                 }
-                var holdingStyleDrag by remember { mutableStateOf(false) }
-                val styleGestureActive = styleOpen || holdingStyleDrag
                 val styleThreshold = if (miniMorph != null) com.mochyy.mochymusic.ui.player.styles.PlayerMorph.MorphFrom / 2f else if (playerStyle == PlayerStyle.MODULE) 0.01f else StyleHiddenBelow
                 val stylePlaced = remember(state, styleThreshold) { derivedStateOf { state.progress > styleThreshold } }
                 // what the style's own gestures ask when a touch lands, so a close beginning recomposes none of it
@@ -1134,134 +1217,6 @@ private fun PlayerSheet(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (miniMorph != null) Modifier.onPlaced { miniMorph.root = it } else Modifier)
-                        // the full video mode is turned sideways with its own pull to close, so a sideways swipe on it mustn't close the player and the bedside closes itself
-                        .pointerInput(styleGestureActive, playerStyle) {
-                            if (!styleGestureActive || playerStyle == PlayerStyle.VIDEO || playerStyle.isBedside) return@pointerInput
-                            val velocityTracker = VelocityTracker()
-                            val pxPerDp = 1.dp.toPx()
-                            val commitSlopPx = 6.dp.toPx()
-                            val releaseSpeedPx = 300.dp.toPx()
-                            val closeTravelPx = 36.dp.toPx()
-                            val pageScrubPx = 260.dp.toPx()
-                            val streamInfoTriggerPx = 44.dp.toPx()
-                            var pulled = 0f
-                            // 0 = NONE, 1 = HOLD_DOWN, 2 = HOLD_UP_PAGE, 3 = HOLD_UP_STREAM
-                            var mode = 0
-                            var activeMotion: com.mochyy.mochymusic.ui.player.styles.PageMotions? = null
-                            var activeAction = com.mochyy.mochymusic.constants.BitChordSwipeUpAction.OFF
-
-                            fun finishDrag(cancelled: Boolean) {
-                                val velocityY = if (cancelled) 0f else velocityTracker.calculateVelocity().y
-                                velocityTracker.resetTracking()
-                                when (mode) {
-                                    1 -> {
-                                        val collapse = velocityY > releaseSpeedPx || (velocityY >= -releaseSpeedPx && pulled > closeTravelPx)
-                                        state.release(velocityY, pxPerDp, collapse = collapse)
-                                    }
-                                    2 -> {
-                                        val p = (-pulled / pageScrubPx).coerceIn(0f, 1f)
-                                        val commit = !cancelled && (velocityY < -releaseSpeedPx || (velocityY <= releaseSpeedPx && p >= 0.28f))
-                                        val chosen = activeAction
-                                        activeMotion?.endInteractiveDrag(
-                                            scope = studioScope,
-                                            commitOpen = commit,
-                                            canFly = { stylePages.big != null },
-                                        ) { opened ->
-                                            if (opened) {
-                                                if (chosen == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS) {
-                                                    styleQueueOpen = false
-                                                    styleLyricsOpen = true
-                                                } else {
-                                                    styleLyricsOpen = false
-                                                    styleQueueOpen = true
-                                                }
-                                            }
-                                        }
-                                    }
-                                    3 -> {
-                                        if (!cancelled && pulled < -streamInfoTriggerPx) {
-                                            showStreamInfo = true
-                                        }
-                                    }
-                                }
-                                holdingStyleDrag = false
-                                mode = 0
-                                activeMotion = null
-                                bitChordSwipeUpProgress.floatValue = 0f
-                            }
-
-                            try {
-                                detectVerticalDragGestures(
-                                    onDragStart = {
-                                        velocityTracker.resetTracking()
-                                        pulled = 0f
-                                        mode = 0
-                                        activeMotion = null
-                                        bitChordSwipeUpProgress.floatValue = 0f
-                                    },
-                                    onDragEnd = { finishDrag(cancelled = false) },
-                                    onDragCancel = { finishDrag(cancelled = true) },
-                                    onVerticalDrag = { change, amount ->
-                                        velocityTracker.addPointerInputChange(change)
-                                        pulled += amount
-                                        if (mode == 0 && !styleLyricsOpen && !styleQueueOpen) {
-                                            if (pulled > commitSlopPx) {
-                                                mode = 1
-                                                holdingStyleDrag = true
-                                                bitChordSwipeUpProgress.floatValue = 0f
-                                                state.hold()
-                                                state.dragHeld(pulled, pxPerDp)
-                                                change.consume()
-                                            } else if (pulled < -commitSlopPx && playerStyle == PlayerStyle.BITCHORD) {
-                                                val action = currentBitChordSwipeUp
-                                                if (action == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS ||
-                                                    action == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.QUEUE
-                                                ) {
-                                                    val pageName = if (action == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.LYRICS) {
-                                                        com.mochyy.mochymusic.ui.player.styles.LyricsPageName
-                                                    } else {
-                                                        com.mochyy.mochymusic.ui.player.styles.QueuePageName
-                                                    }
-                                                    val target = stylePages.page(pageName)
-                                                    if (target != null) {
-                                                        mode = 2
-                                                        holdingStyleDrag = true
-                                                        activeMotion = target
-                                                        activeAction = action
-                                                        target.beginInteractiveDrag(studioScope) { stylePages.big != null }
-                                                        val p = (-pulled / pageScrubPx).coerceIn(0f, 1f)
-                                                        target.scrubTo(studioScope, p)
-                                                        bitChordSwipeUpProgress.floatValue = p
-                                                        change.consume()
-                                                    }
-                                                } else if (action == com.mochyy.mochymusic.constants.BitChordSwipeUpAction.STREAM_INFO) {
-                                                    mode = 3
-                                                    holdingStyleDrag = true
-                                                    activeAction = action
-                                                    bitChordSwipeUpProgress.floatValue = (-pulled / streamInfoTriggerPx).coerceIn(0f, 1.35f)
-                                                    change.consume()
-                                                }
-                                            }
-                                        } else if (mode == 1) {
-                                            state.dragHeld(amount, pxPerDp)
-                                            change.consume()
-                                        } else if (mode == 2) {
-                                            val p = (-pulled / pageScrubPx).coerceIn(0f, 1f)
-                                            activeMotion?.scrubTo(studioScope, p)
-                                            bitChordSwipeUpProgress.floatValue = p
-                                            change.consume()
-                                        } else if (mode == 3) {
-                                            bitChordSwipeUpProgress.floatValue = (-pulled / streamInfoTriggerPx).coerceIn(0f, 1.35f)
-                                            change.consume()
-                                        }
-                                    },
-                                )
-                            } finally {
-                                if (mode != 0 || holdingStyleDrag) {
-                                    finishDrag(cancelled = true)
-                                }
-                            }
-                        }
                         // derived boolean avoids running placement on every frame of the sheet spring
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)

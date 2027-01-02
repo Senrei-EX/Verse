@@ -575,7 +575,8 @@ fun BottomSheet(
                                     val pulledDown = vertical && dragSum.y > commitPx
 
                                     val claimed = swipe ?: currentSwipe?.takeIf { handler ->
-                                        state.isExpanded && handler.onStart(swipeStart, dragAmount)
+                                        (state.isExpanded || (state.isExpandedOrExpanding && state.progress > 0.9f)) &&
+                                            handler.onStart(swipeStart, dragAmount)
                                     }?.also { swipe = it }
 
                                     if (claimed != null) {
@@ -1072,7 +1073,8 @@ class BottomSheetState(
         val target = if (collapse) collapsedBound else expandedBound
         onAnchorChanged(if (collapse) collapsedAnchor else expandedAnchor)
         // the sheet's value grows upward, the finger's speed is measured downward
-        val velocity = -velocityPx / density
+        val safeVelocityPx = if (velocityPx.isFinite()) velocityPx else 0f
+        val velocity = -safeVelocityPx / density
         val from = value
         val distance = abs((target - from).value)
         val toward = if (target < from) -velocity else velocity
