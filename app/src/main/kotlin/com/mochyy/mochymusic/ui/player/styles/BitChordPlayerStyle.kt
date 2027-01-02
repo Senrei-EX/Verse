@@ -2785,10 +2785,9 @@ private fun BitChordLyricStrip(
                             )
                             is BitChordLyricRow1.Text -> Text(
                                 text = row1.text,
-                                color = Color.White.copy(alpha = if (row1.isBackground) 0.84f else 0.94f),
+                                color = Color.White.copy(alpha = 0.94f),
                                 fontFamily = InterFontFamily,
                                 fontWeight = FontWeight.SemiBold,
-                                fontStyle = if (row1.isBackground) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
                                 fontSize = 14.5.sp,
                                 lineHeight = 19.sp,
                                 letterSpacing = (-0.2).sp,

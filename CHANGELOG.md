@@ -2,6 +2,11 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.2.3] — Animus
+
+### Mini Lyric Typography Fix
+- **Upright mini lyric text**: removed forced italic styling and dimming on `{bg}` lines in Verse Signature's mini lyric strip so all mini lyric text renders upright and crisp (`alpha = 0.94f`), matching Fullscreen Lyrics.
+
 ## [v2.2.2] — Animus
 
 ### Manual In-App Update Check
