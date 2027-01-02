@@ -249,25 +249,29 @@ internal fun BitChordLyricsPage(
                                         pulled = 0f
                                         dragging = false
                                     }
-                                    detectVerticalDragGestures(
-                                        onDragStart = {
-                                            velocityTracker.resetTracking()
-                                            pulled = 0f
-                                            dragging = false
-                                        },
-                                        onDragEnd = { finishHeaderDrag(cancelled = false) },
-                                        onDragCancel = { finishHeaderDrag(cancelled = true) },
-                                    ) { change, dy ->
-                                        velocityTracker.addPointerInputChange(change)
-                                        pulled = (pulled + dy).coerceAtLeast(0f)
-                                        if (!dragging && pulled > startSlopPx) {
-                                            dragging = true
-                                            motion.beginInteractiveDrag(pageScope) { pages.big != null }
+                                    try {
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                velocityTracker.resetTracking()
+                                                pulled = 0f
+                                                dragging = false
+                                            },
+                                            onDragEnd = { finishHeaderDrag(cancelled = false) },
+                                            onDragCancel = { finishHeaderDrag(cancelled = true) },
+                                        ) { change, dy ->
+                                            velocityTracker.addPointerInputChange(change)
+                                            pulled = (pulled + dy).coerceAtLeast(0f)
+                                            if (!dragging && pulled > startSlopPx) {
+                                                dragging = true
+                                                motion.beginInteractiveDrag(pageScope) { pages.big != null }
+                                            }
+                                            if (dragging) {
+                                                motion.scrubTo(pageScope, (1f - pulled / scrubDistancePx).coerceIn(0f, 1f))
+                                                change.consume()
+                                            }
                                         }
-                                        if (dragging) {
-                                            motion.scrubTo(pageScope, (1f - pulled / scrubDistancePx).coerceIn(0f, 1f))
-                                            change.consume()
-                                        }
+                                    } finally {
+                                        if (dragging) finishHeaderDrag(cancelled = true)
                                     }
                                 }
                                 .stableStatusBarsPadding()
