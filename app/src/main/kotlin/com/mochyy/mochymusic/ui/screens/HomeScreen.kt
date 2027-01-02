@@ -1280,22 +1280,22 @@ fun HomeScreen(
                 }
             }
 
-            // Zone 1: Personal listening & library (uninterrupted)
             if (recentlyPlayed?.isNotEmpty() == true) list.add(HomeSection.RecentlyPlayed)
             if (pinnedItems.isNotEmpty()) list.add(HomeSection.Pinned)
-            if (liveHistorySongs.isNotEmpty()) list.add(HomeSection.History)
-            if (mostPlayedSongsForHome?.isNotEmpty() == true) list.add(HomeSection.MostPlayed)
-            if (forgottenFavorites?.isNotEmpty() == true) list.add(HomeSection.DontForgetTheseSongs)
-            if (accountPlaylists?.isNotEmpty() == true || localPlaylists?.isNotEmpty() == true) list.add(HomeSection.AccountPlaylists)
-
-            // Zone 2: Discovery & recommendations
             if (userRecommendedSongs.isNotEmpty()) list.add(HomeSection.RecommendedForYou)
+            if (mostPlayedSongsForHome?.isNotEmpty() == true) list.add(HomeSection.MostPlayed)
+            addCategories()
+            if (communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
+            if (liveHistorySongs.isNotEmpty()) list.add(HomeSection.History)
+            addCategories()
+            // the two video banners sit apart, so the big frames break the feed up instead of piling up
+            if (liveRow?.isNotEmpty() == true) list.add(HomeSection.LiveShows)
             addCategories()
             if (artistListItems?.isNotEmpty() == true) list.add(HomeSection.ArtistList)
             addCategories()
-            if (communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
+            if (accountPlaylists?.isNotEmpty() == true || localPlaylists?.isNotEmpty() == true) list.add(HomeSection.AccountPlaylists)
             addCategories()
-            if (liveRow?.isNotEmpty() == true) list.add(HomeSection.LiveShows)
+            if (forgottenFavorites?.isNotEmpty() == true) list.add(HomeSection.DontForgetTheseSongs)
             addCategories()
             if (musicVideoRow?.isNotEmpty() == true) list.add(HomeSection.MusicVideos)
             addCategories(categories.size)

@@ -548,18 +548,16 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun loadRecentlyPlayed() {
-        val albums = database.recentlyPlayedAlbums(limit = 10).first()
-        val playlists = database.recentlyPlayedPlaylists(limit = 10).first()
+        val songs = database.recentlyPlayedSongs(limit = 8).first()
+        val albums = database.recentlyPlayedAlbums(limit = 6).first()
+        val playlists = database.recentlyPlayedPlaylists(limit = 6).first()
 
         val merged = mutableListOf<LocalItem>()
-        val maxLen = maxOf(albums.size, playlists.size)
+        val maxLen = maxOf(songs.size, albums.size, playlists.size)
         for (i in 0 until maxLen) {
+            songs.getOrNull(i)?.let { merged.add(it) }
             albums.getOrNull(i)?.let { merged.add(it) }
             playlists.getOrNull(i)?.let { merged.add(it) }
-        }
-        // Only fall back to individual songs if the user has no recently played albums or playlists yet
-        if (merged.isEmpty()) {
-            merged.addAll(database.recentlyPlayedSongs(limit = 8).first())
         }
 
         val lastPlayedLikedSongs = context.dataStore.get(LastPlayedLikedSongsTimeKey, 0L)
