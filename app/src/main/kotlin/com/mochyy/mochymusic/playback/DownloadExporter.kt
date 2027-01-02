@@ -412,14 +412,26 @@ class DownloadExporter @Inject constructor(
         if (moved.isEmpty()) return
         val folders = LocalFolderPaths.resolve(context, moved.values.map { it.toString() })
         val songs = database.getSongsByIds(moved.keys.toList())
-        database.transaction {
+        val now = java.time.LocalDateTime.now()
+        database.withTransaction {
             songs.forEach { song ->
                 val uri = moved[song.id]?.toString() ?: return@forEach
                 val resolvedFolder = folders[uri]?.takeIf { it.isNotBlank() } ?: defaultFolders[song.id].orEmpty()
-                update(song.song.copy(isLocal = true, localUri = uri, localFolder = resolvedFolder))
+                update(
+                    song.song.copy(
+                        isLocal = true,
+                        localUri = uri,
+                        localFolder = resolvedFolder,
+                        isDownloaded = true,
+                        dateDownload = song.song.dateDownload ?: now,
+                    ),
+                )
             }
         }
-        moved.keys.forEach { DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, it, false) }
+        moved.keys.forEach { id ->
+            downloadUtil.markExportedCleanup(id)
+            DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, id, false)
+        }
     }
 
     data class LocalSyncResult(val checked: Int, val repaired: Int)
@@ -568,14 +580,26 @@ class DownloadExporter @Inject constructor(
         if (moved.isEmpty()) return
         val folders = LocalFolderPaths.resolve(context, moved.values.map { it.toString() })
         val songs = database.getSongsByIds(moved.keys.toList())
-        database.transaction {
+        val now = java.time.LocalDateTime.now()
+        database.withTransaction {
             songs.forEach { song ->
                 val uri = moved[song.id]?.toString() ?: return@forEach
                 val resolvedFolder = folders[uri]?.takeIf { it.isNotBlank() } ?: defaultFolder
-                update(song.song.copy(isLocal = true, localUri = uri, localFolder = resolvedFolder))
+                update(
+                    song.song.copy(
+                        isLocal = true,
+                        localUri = uri,
+                        localFolder = resolvedFolder,
+                        isDownloaded = true,
+                        dateDownload = song.song.dateDownload ?: now,
+                    ),
+                )
             }
         }
-        moved.keys.forEach { DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, it, false) }
+        moved.keys.forEach { id ->
+            downloadUtil.markExportedCleanup(id)
+            DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, id, false)
+        }
     }
 
     // liked songs and each playlist get a folder under Playlist, everything in neither goes in Music

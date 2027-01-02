@@ -147,6 +147,8 @@ fun PlayerActionMenu(
         }
     }
     val librarySong by remember(database, songId) { database.song(songId) }.collectAsState(initial = null)
+    val isOfflineLocal = librarySong?.song?.let { !it.id.startsWith("LOCAL_") && (it.isDownloaded || it.isLocal) } == true
+    val effectiveDownloadState = download?.state ?: if (isOfflineLocal) Download.STATE_COMPLETED else null
     // only a song autoplay picked is ours to stop recommending, a song you chose yourself stays as it is
     val queue by playerConnection.queueSnapshot.collectAsState()
     val isAutoplaySong = queue.items.getOrNull(queue.currentIndex)?.isAutoplay == true
@@ -206,7 +208,7 @@ fun PlayerActionMenu(
                 if (steered != null) {
                     SheetActionCardRow {
                         if (currentMetadata?.id?.startsWith("LOCAL_") != true) SheetDownloadCard(
-                            downloadState = download?.state,
+                            downloadState = effectiveDownloadState,
                             progress = liveDownloadProgress,
                             onDownload = {
                                 currentMetadata?.let { metadata ->
@@ -222,9 +224,14 @@ fun PlayerActionMenu(
                             },
                             onRemove = {
                                 currentMetadata?.let { metadata ->
-                                    DownloadService.sendRemoveDownload(
-                                        context, ExoDownloadService::class.java, metadata.id, false,
-                                    )
+                                    if (download != null) {
+                                        DownloadService.sendRemoveDownload(
+                                            context, ExoDownloadService::class.java, metadata.id, false,
+                                        )
+                                    }
+                                    if (isOfflineLocal) {
+                                        downloadUtil.removeOfflineLink(metadata.id)
+                                    }
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -429,7 +436,7 @@ fun PlayerActionMenu(
                 SheetActionCardRow {
                     // a song imported from the phone is already a file here; downloading it only looked it up online by name
                     if (currentMetadata?.id?.startsWith("LOCAL_") != true) SheetDownloadCard(
-                        downloadState = download?.state,
+                        downloadState = effectiveDownloadState,
                         progress = liveDownloadProgress,
                         onDownload = {
                             currentMetadata?.let { metadata ->
@@ -447,9 +454,14 @@ fun PlayerActionMenu(
                         // Done, or on its way: tapping takes it back out.
                         onRemove = {
                             currentMetadata?.let { metadata ->
-                                DownloadService.sendRemoveDownload(
-                                    context, ExoDownloadService::class.java, metadata.id, false,
-                                )
+                                if (download != null) {
+                                    DownloadService.sendRemoveDownload(
+                                        context, ExoDownloadService::class.java, metadata.id, false,
+                                    )
+                                }
+                                if (isOfflineLocal) {
+                                    downloadUtil.removeOfflineLink(metadata.id)
+                                }
                             }
                         },
                         modifier = Modifier.weight(1f),

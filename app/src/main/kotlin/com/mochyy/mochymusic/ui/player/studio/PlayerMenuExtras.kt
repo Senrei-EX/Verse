@@ -32,11 +32,13 @@ import kotlinx.coroutines.flow.flowOf
 class PlayerMenuExtras internal constructor(
     private val context: Context,
     private val database: MusicDatabase,
+    private val downloadUtil: com.mochyy.mochymusic.playback.DownloadUtil,
     private val song: MediaMetadata?,
     private val keepScreenOn: Boolean,
     private val setKeepScreenOn: (Boolean) -> Unit,
     private val translating: Boolean,
     private val downloadState: Int?,
+    private val isOfflineLocal: Boolean,
     private val openLyrics: () -> Unit,
     private val showAddToPlaylist: () -> Unit,
 ) {
@@ -74,7 +76,11 @@ class PlayerMenuExtras internal constructor(
     private fun toggleDownload() {
         val song = song ?: return
         if (isActive(PlayerMenuAction.DOWNLOAD)) {
-            DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, song.id, false)
+            if (isOfflineLocal) {
+                downloadUtil.removeOfflineLink(song.id)
+            } else {
+                DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, song.id, false)
+            }
             toast(context.getString(if (downloadState == Download.STATE_COMPLETED) R.string.ps_extras_download_removed else R.string.ps_extras_download_stopped))
             return
         }
@@ -106,6 +112,11 @@ fun rememberPlayerMenuExtras(playerConnection: PlayerConnection, openLyrics: () 
     val download by remember(downloadUtil, song?.id) {
         song?.id?.let(downloadUtil::getDownload) ?: flowOf(null)
     }.collectAsState(initial = null)
+    val librarySong by remember(database, song?.id) {
+        song?.id?.let(database::song) ?: flowOf(null)
+    }.collectAsState(initial = null)
+    val isOfflineLocal = librarySong?.song?.let { !it.id.startsWith("LOCAL_") && (it.isDownloaded || it.isLocal) } == true
+    val effectiveDownloadState = download?.state ?: if (isOfflineLocal) Download.STATE_COMPLETED else null
     val (keepScreenOn, setKeepScreenOn) = rememberPreference(KeepScreenOn, defaultValue = false)
     val translating by LyricsTranslationHelper.translationOn.collectAsState()
     var addingToPlaylist by remember { mutableStateOf(false) }
@@ -126,11 +137,13 @@ fun rememberPlayerMenuExtras(playerConnection: PlayerConnection, openLyrics: () 
     return PlayerMenuExtras(
         context = context,
         database = database,
+        downloadUtil = downloadUtil,
         song = song,
         keepScreenOn = keepScreenOn,
         setKeepScreenOn = setKeepScreenOn,
         translating = translating,
-        downloadState = download?.state,
+        downloadState = effectiveDownloadState,
+        isOfflineLocal = isOfflineLocal,
         openLyrics = openLyrics,
         showAddToPlaylist = { addingToPlaylist = true },
     )

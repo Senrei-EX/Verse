@@ -109,6 +109,45 @@ constructor(
     private val recovering = java.util.concurrent.ConcurrentHashMap<String, Download>()
     private val recoveryAttempts = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val failureReasons = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // Tracks cache removals triggered after auto-export so Room keeps isDownloaded=true and badges stay completed
+    private val exportedCleanupIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun markExportedCleanup(songId: String) {
+        exportedCleanupIds.add(songId)
+    }
+
+    fun removeOfflineLink(songId: String) {
+        exportedCleanupIds.remove(songId)
+        Snapshot.withMutableSnapshot {
+            downloadStates.remove(songId)
+        }
+        if (downloads.value.containsKey(songId)) {
+            androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(
+                appContext,
+                ExoDownloadService::class.java,
+                songId,
+                false,
+            )
+        }
+        if (!songId.startsWith("LOCAL_")) {
+            scope.launch {
+                database.withTransaction {
+                    val existing = getSongByIdBlocking(songId)?.song ?: return@withTransaction
+                    if (existing.isLocal || existing.isDownloaded || existing.localUri != null) {
+                        update(
+                            existing.copy(
+                                isLocal = false,
+                                localUri = null,
+                                localFolder = null,
+                                isDownloaded = false,
+                                dateDownload = null,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     /** Per-track stream request headers, so a cached url is replayed with its client's Origin. */
     private val songStreamHeaders = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
@@ -340,7 +379,9 @@ constructor(
                                 }
                                 Download.STATE_STOPPED,
                                 Download.STATE_REMOVING -> {
-                                    database.updateDownloadedInfo(download.request.id, false, null)
+                                    if (!exportedCleanupIds.contains(download.request.id)) {
+                                        database.updateDownloadedInfo(download.request.id, false, null)
+                                    }
                                     clearRetryState(download.request.id)
                                 }
                                 else -> {
@@ -352,11 +393,16 @@ constructor(
                     // drop removed entries from memory right away so cancelling and re-downloading starts clean
                     override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
                         val id = download.request.id
+                        val keepOfflineBadge = exportedCleanupIds.remove(id)
                         downloads.update { map ->
                             if (id in map) map.toMutableMap().apply { remove(id) } else map
                         }
                         Snapshot.withMutableSnapshot {
-                            downloadStates.remove(id)
+                            if (keepOfflineBadge) {
+                                downloadStates[id] = Download.STATE_COMPLETED
+                            } else {
+                                downloadStates.remove(id)
+                            }
                         }
                         clearRetryState(id)
                     }
@@ -403,6 +449,18 @@ constructor(
 
         scope.launch { followBatches() }
         scope.launch { followAutoDownloads(context) }
+        scope.launch {
+            database.downloadedSongsByCreateDateAsc()
+                .map { list -> list.filter { it.song.isLocal && !it.id.startsWith("LOCAL_") }.map { it.id }.toSet() }
+                .distinctUntilChanged()
+                .collect { offlineLocalIds ->
+                    Snapshot.withMutableSnapshot {
+                        for (id in offlineLocalIds) {
+                            if (id !in downloadStates) downloadStates[id] = Download.STATE_COMPLETED
+                        }
+                    }
+                }
+        }
 
         // offline mode holds downloads where they are rather than failing them and they carry on when it's turned off, only then since resuming whenever offline reads off would undo downloads paused for another reason
         scope.launch {

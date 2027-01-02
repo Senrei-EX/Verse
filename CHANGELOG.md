@@ -2,6 +2,17 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.2.4] — Animus
+
+### About Verse Sheet Layout & Scroll Fix
+- **Scrollable About Verse sheet**: added vertical scrolling to `AboutVerseSheetContent` with tightened vertical spacing and a more compact halo medallion so every card and action remains accessible on smaller viewports.
+- **Side-by-side action row**: placed **Check for Updates** and **Copy Build Info** in a 2-column monochrome row above **Done** so neither button is clipped off-screen.
+
+### Instant Download → Remove Download Sync
+- **Immediate status flip at 100%**: updated `DownloadExporter` to use suspending `database.withTransaction` and register exported cleanup IDs via `DownloadUtil.markExportedCleanup` before removing the duplicate ExoPlayer cache entry, keeping the song's offline/downloaded state intact.
+- **Unified offline link removal**: added `DownloadUtil.removeOfflineLink` and combined `effectiveDownloadState` across `PlayerActionMenu`, `SongMenu`, `YouTubeSongMenu`, and `PlayerMenuExtras` so **Download** flips immediately to **Remove download** on completion without waiting for a refresh (and unlinking never deletes personal files on disk).
+- **Startup Room state sync**: added a startup collector mirroring Room offline/local flags (excluding `LOCAL_` files) into `downloadStates`.
+
 ## [v2.2.3] — Animus
 
 ### Mini Lyric Typography Fix

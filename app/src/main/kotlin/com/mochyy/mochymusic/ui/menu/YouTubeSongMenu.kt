@@ -226,8 +226,10 @@ fun YouTubeSongMenu(
         item {
             // download and play next are what people open a song's menu for so they get the two big cards, then the song menu mock's four rows, add to playlist, share, album and artist
             SheetActionCardRow {
-                if (librarySong?.song?.isLocal != true) SheetDownloadCard(
-                    downloadState = download?.state,
+                val isOfflineLocal = librarySong?.song?.let { !it.id.startsWith("LOCAL_") && (it.isDownloaded || it.isLocal) } == true
+                val effectiveDownloadState = download?.state ?: if (isOfflineLocal) Download.STATE_COMPLETED else null
+                if (!song.id.startsWith("LOCAL_")) SheetDownloadCard(
+                    downloadState = effectiveDownloadState,
                     onDownload = {
                         database.transaction {
                             insert(song.toMediaMetadata())
@@ -245,12 +247,17 @@ fun YouTubeSongMenu(
                         )
                     },
                     onRemove = {
-                        DownloadService.sendRemoveDownload(
-                            context,
-                            ExoDownloadService::class.java,
-                            song.id,
-                            false,
-                        )
+                        if (download != null) {
+                            DownloadService.sendRemoveDownload(
+                                context,
+                                ExoDownloadService::class.java,
+                                song.id,
+                                false,
+                            )
+                        }
+                        if (isOfflineLocal) {
+                            downloadUtil.removeOfflineLink(song.id)
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 )

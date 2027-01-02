@@ -2037,8 +2037,9 @@ private fun AboutVerseSheetContent(popup: PopupSheetState) {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Animated Sonic Emblem Header
         Column(
@@ -2047,11 +2048,11 @@ private fun AboutVerseSheetContent(popup: PopupSheetState) {
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(116.dp),
+                modifier = Modifier.size(96.dp),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val baseR = 39.dp.toPx()
-                    val maxExtra = 18.dp.toPx()
+                    val baseR = 37.dp.toPx()
+                    val maxExtra = 14.dp.toPx()
                     listOf(halo1, halo2).forEach { p ->
                         drawCircle(
                             color = Color.White.copy(alpha = (1f - p) * 0.16f),
@@ -2063,7 +2064,7 @@ private fun AboutVerseSheetContent(popup: PopupSheetState) {
                         val p = tapPulse.value
                         drawCircle(
                             color = Color.White.copy(alpha = (1f - p) * 0.42f),
-                            radius = baseR + 24.dp.toPx() * p,
+                            radius = baseR + 20.dp.toPx() * p,
                             style = Stroke(width = 2.dp.toPx()),
                         )
                     }
@@ -2071,7 +2072,7 @@ private fun AboutVerseSheetContent(popup: PopupSheetState) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(78.dp)
+                        .size(74.dp)
                         .graphicsLayer {
                             scaleX = emblemScale.value
                             scaleY = emblemScale.value
@@ -2255,74 +2256,81 @@ private fun AboutVerseSheetContent(popup: PopupSheetState) {
             )
         }
 
-        // 3.5 Check for Updates Action Pill
+        // 3.5 Check for Updates + Copy Build Info Action Row
         val updateInteraction = remember { MutableInteractionSource() }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = stageModifier(0.40f, 0.96f)
-                .fillMaxWidth()
-                .tactilePressScale(updateInteraction)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = 0.13f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-                .clickable(interactionSource = updateInteraction, indication = RemoteFocus) {
-                    popup.showUpdateSheet(com.mochyy.mochymusic.core.updater.UpdateState.Checking)
-                }
-                .padding(vertical = 12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.sync),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.about_verse_check_updates),
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                color = Color.White,
-            )
-        }
-
-        // 4. Copy Build Info Action Pill
         val copyInteraction = remember { MutableInteractionSource() }
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = stageModifier(0.44f, 1.0f)
-                .fillMaxWidth()
-                .tactilePressScale(copyInteraction)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
-                .clickable(interactionSource = copyInteraction, indication = RemoteFocus) {
-                    val info = "Verse ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODENAME}, code ${BuildConfig.VERSION_CODE}) · arm64-v8a · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
-                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Verse build info", info))
-                    com.mochyy.mochymusic.ui.component.TopToaster.show(
-                        context.getString(R.string.about_verse_copied_build),
-                        iconRes = R.drawable.check,
-                    )
-                }
-                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = stageModifier(0.42f, 1.0f).fillMaxWidth(),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.info),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.about_verse_copy_build),
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                color = Color.White.copy(alpha = 0.92f),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .tactilePressScale(updateInteraction)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.13f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                    .clickable(interactionSource = updateInteraction, indication = RemoteFocus) {
+                        popup.showUpdateSheet(com.mochyy.mochymusic.core.updater.UpdateState.Checking)
+                    }
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.sync),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = stringResource(R.string.about_verse_check_updates),
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .tactilePressScale(copyInteraction)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
+                    .clickable(interactionSource = copyInteraction, indication = RemoteFocus) {
+                        val info = "Verse ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODENAME}, code ${BuildConfig.VERSION_CODE}) · arm64-v8a · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Verse build info", info))
+                        com.mochyy.mochymusic.ui.component.TopToaster.show(
+                            context.getString(R.string.about_verse_copied_build),
+                            iconRes = R.drawable.check,
+                        )
+                    }
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.info),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = stringResource(R.string.about_verse_copy_build),
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp,
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
