@@ -90,8 +90,9 @@ class PerDeviceVolumeMemory(context: Context) {
         cancelPendingRestore()
         if (!enabled) return
 
-        val saved = if (prefs.contains(newKey)) prefs.getFloat(newKey, -1f).takeIf { it in 0f..1f } else null
-            ?: return
+        if (!prefs.contains(newKey)) return
+        val saved = prefs.getFloat(newKey, -1f)
+        if (saved !in 0f..1f) return
         val task = Runnable {
             pendingRestore = null
             if (!enabled || currentKey != newKey) return@Runnable

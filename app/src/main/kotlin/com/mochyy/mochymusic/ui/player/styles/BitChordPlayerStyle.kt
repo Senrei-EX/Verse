@@ -964,7 +964,7 @@ private fun rememberOutputRoute(
         }
         runCatching { audioManager?.registerAudioDeviceCallback(deviceCallback, mainHandler) }
         val filter = IntentFilter().apply {
-            addAction(android.bluetooth.BluetoothA2dp.ACTION_ACTIVE_DEVICE_CHANGED)
+            addAction("android.bluetooth.a2dp.profile.action.ACTIVE_DEVICE_CHANGED")
             addAction(android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
             addAction(AudioManager.ACTION_HEADSET_PLUG)
             addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
