@@ -377,6 +377,9 @@ class MusicService :
     @Inject
     lateinit var serviceSyncEngine: com.mochyy.mochymusic.importer.ServiceSyncEngine
 
+    @Inject
+    lateinit var localMusicSourceIndex: LocalMusicSourceIndex
+
     // lazy so nobody without a paired device brings up the link
     @Inject
     lateinit var phoneLink: dagger.Lazy<PhoneLinkHost>
@@ -637,15 +640,63 @@ class MusicService :
     /** stream info's "force change": stops, asks the picked provider up to 20 times, then reloads from it */
     val providerSwitch by lazy { ProviderSwitch({ scope }, ProviderSwitchHost()) }
 
+    @Volatile private var localMusicSourceEnabled = com.mochyy.mochymusic.constants.LocalMusicSourceEnabledDefault
+    @Volatile private var localMusicSourceQuality = com.mochyy.mochymusic.constants.LocalSourceQualityTier.SMART_HIGH
+    private val activeLocalSourceMatches = java.util.concurrent.ConcurrentHashMap<String, IndexedLocalTrack>()
+
+    fun localSourceMatchFor(mediaId: String?): IndexedLocalTrack? = mediaId?.let { activeLocalSourceMatches[it] }
+    fun isForcedOverride(mediaId: String?): Boolean = mediaId != null && forcedRoutes.containsKey(mediaId)
+    fun isMappedLocalSong(mediaId: String?): Boolean = mediaId != null && localMusicSourceIndex.isMapped(mediaId)
+
+    suspend fun hasOfflineCopy(mediaId: String?): Boolean {
+        if (mediaId.isNullOrBlank()) return false
+        if (isFullyDownloaded(mediaId) || activeLocalSourceMatches.containsKey(mediaId)) return true
+        return database.song(mediaId).first()?.song?.let { it.isLocal && !it.localUri.isNullOrBlank() } == true
+    }
+
+    fun revertToOfflineCopy(mediaId: String) {
+        forcedRoutes.remove(mediaId)
+        failedSources.remove(mediaId)
+        failedSourcesAt.remove(mediaId)
+        if (player.currentMediaItem?.mediaId == mediaId) {
+            val index = player.currentMediaItemIndex
+            val position = player.currentPosition
+            val play = player.playWhenReady
+            player.stop()
+            player.prepare()
+            player.seekTo(index, position)
+            player.playWhenReady = play
+        }
+    }
+
+    fun unmatchLocalSource(mediaId: String) {
+        scope.launch {
+            localMusicSourceIndex.ignoreAndUnmap(mediaId)
+            activeLocalSourceMatches.remove(mediaId)
+            forcedRoutes.remove(mediaId)
+            failedSources.remove(mediaId)
+            failedSourcesAt.remove(mediaId)
+            if (player.currentMediaItem?.mediaId == mediaId) {
+                val index = player.currentMediaItemIndex
+                val position = player.currentPosition
+                val play = player.playWhenReady
+                player.stop()
+                player.prepare()
+                player.seekTo(index, position)
+                player.playWhenReady = play
+            }
+        }
+    }
+
     fun isSongDownloaded(mediaId: String?): Boolean {
         if (mediaId.isNullOrBlank()) return false
         return _playingFrom.value[mediaId]?.providerId == PlayingFrom.Downloads || isFullyDownloaded(mediaId)
     }
 
-    /** Cycles playback directly to the next usable stream provider in the order. */
+    /** Cycles playback directly to the next usable stream provider in the order (works online even for downloaded/local copies). */
     fun switchToNextProvider(): String? {
         val mediaId = player.currentMediaItem?.mediaId ?: return null
-        if (isSongDownloaded(mediaId)) return null
+        if (com.mochyy.mochymusic.utils.OfflineMode.isOn) return null
         val usable = sourceModules.order.value.filter { sourceModules.isUsableForStream(it) }
         if (usable.size < 2) return null
         val currentId = _playingFrom.value[mediaId]?.providerId
@@ -1157,6 +1208,7 @@ class MusicService :
         recoveredSongs.retainAll(keepIds)
         musicVideoAudioSongs.retainAll(keepIds)
         forcedRoutes.keys.retainAll(keepIds)
+        activeLocalSourceMatches.keys.retainAll(keepIds)
         upgradedStreams.keys.retainAll(keepIds)
         upgradeMissedAt.keys.retainAll(keepIds)
         currentMediaIdRetryCount.keys.retainAll(keepIds)
@@ -1215,7 +1267,24 @@ class MusicService :
         }
         observeOutputSettings()
         dropLocalSongCopies()
+        localMusicSourceIndex.warmUpAsync()
         serviceSyncEngine.syncConnectedInBackground()
+        scope.launch {
+            dataStore.data
+                .map { prefs ->
+                    val enabled = prefs[com.mochyy.mochymusic.constants.LocalMusicSourceEnabledKey]
+                        ?: com.mochyy.mochymusic.constants.LocalMusicSourceEnabledDefault
+                    val tier = prefs[com.mochyy.mochymusic.constants.LocalMusicSourceQualityKey]
+                        ?.let { raw -> com.mochyy.mochymusic.constants.LocalSourceQualityTier.entries.firstOrNull { it.name == raw } }
+                        ?: com.mochyy.mochymusic.constants.LocalSourceQualityTier.SMART_HIGH
+                    enabled to tier
+                }
+                .distinctUntilChanged()
+                .collect { (enabled, tier) ->
+                    localMusicSourceEnabled = enabled
+                    localMusicSourceQuality = tier
+                }
+        }
         sleepTimer = SleepTimer(scope, player)
         player.addListener(sleepTimer)
 
@@ -5175,8 +5244,8 @@ class MusicService :
                     fetcherAction = fetch@{ mediaId ->
                         // a better copy loads as it was found, and what plays where is only said once it's heard
                         preResolved?.take(mediaId)?.let { return@fetch it }
-                        val forced = forcedRoutes.containsKey(mediaId)
-                        ((if (forced && !isFullyDownloaded(mediaId)) null else deviceStream(mediaItem) ?: preloader.takeStream(mediaId, onlySaved = fastStartAllowed() && canFastStart(recentFailures(mediaId)))?.let { moduleStream(mediaId, it.module, it.stream) }) ?: routeStream(mediaId)).also { stream ->
+                        val forced = forcedRoutes.containsKey(mediaId) && !com.mochyy.mochymusic.utils.OfflineMode.isOn
+                        ((if (forced) null else deviceStream(mediaItem) ?: preloader.takeStream(mediaId, onlySaved = fastStartAllowed() && canFastStart(recentFailures(mediaId)))?.let { moduleStream(mediaId, it.module, it.stream) }) ?: routeStream(mediaId)).also { stream ->
                             if (stream != null) playingStreams[mediaId] = stream else playingStreams.remove(mediaId)
                         }
                     },
@@ -6388,6 +6457,7 @@ class MusicService :
         }
         if (isFullyDownloaded(mediaId)) {
             forgetModuleFacts(mediaId)
+            activeLocalSourceMatches.remove(mediaId)
             notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label)))
             // the same item: the data source finds the download under its media id
             return com.mochyy.mochymusic.playback.custom.CustomStreamResult(
@@ -6395,6 +6465,34 @@ class MusicService :
                 source = getString(R.string.s3_playing_from_downloads),
             )
         }
+        // local /Music library as priority source (O(1) pre-indexed lookup, strict ±2s & version-tag match)
+        if (!mediaId.startsWith("LOCAL_") && localMusicSourceEnabled) {
+            val query = trackQueryOf(mediaId)
+            val title = query?.title ?: mediaItem.mediaMetadata.title?.toString().orEmpty()
+            val artists = query?.artists ?: listOfNotNull(mediaItem.mediaMetadata.artist?.toString()).filter { it.isNotBlank() }
+            val durationSec = query?.durationMs?.let { ((it + 500L) / 1000L).toInt() }
+                ?: saved?.duration?.takeIf { it > 0 }
+                ?: 0
+            val match = if (title.isNotBlank() && durationSec > 0) {
+                localMusicSourceIndex.findBestMatch(
+                    songId = mediaId,
+                    title = title,
+                    artists = artists,
+                    durationSec = durationSec,
+                    tier = localMusicSourceQuality,
+                )
+            } else null
+            if (match != null && isLocalUriReadable(match.uri)) {
+                activeLocalSourceMatches[mediaId] = match
+                forgetModuleFacts(mediaId)
+                notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Device, "Local Library", quality = match.qualityLabel))
+                return com.mochyy.mochymusic.playback.custom.CustomStreamResult(
+                    streamUrl = match.uri,
+                    source = "Local Library · ${match.displayName}",
+                )
+            }
+        }
+        activeLocalSourceMatches.remove(mediaId)
         // on a tv, the linked phone's downloads and song files stream from the phone over the wi-fi
         com.mochyy.mochymusic.link.PhoneFiles.streamUrl(mediaId)?.let { url ->
             forgetModuleFacts(mediaId)
@@ -6421,9 +6519,8 @@ class MusicService :
 
     // the first provider in the order that is on, hasn't failed on this song and has it, null hands it to the backend and none left throws
     private suspend fun routeStream(mediaId: String): com.mochyy.mochymusic.playback.custom.CustomStreamResult? {
-        // downloaded songs always play straight from disk even while online
-        if (!mediaId.startsWith("LOCAL_") && isFullyDownloaded(mediaId)) {
-            forcedRoutes.remove(mediaId)
+        // downloaded songs play straight from disk by default unless user explicitly overrode the source in this session
+        if (!mediaId.startsWith("LOCAL_") && isFullyDownloaded(mediaId) && (!forcedRoutes.containsKey(mediaId) || com.mochyy.mochymusic.utils.OfflineMode.isOn)) {
             notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Downloads, getString(R.string.s3_playing_from_downloads_label)))
             return null
         }

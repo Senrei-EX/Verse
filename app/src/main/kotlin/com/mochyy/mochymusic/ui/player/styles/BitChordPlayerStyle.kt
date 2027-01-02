@@ -1334,7 +1334,7 @@ internal fun BitChordPlayerStyle(
                                 onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
                                 onBadgeLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (connection?.service?.isSongDownloaded(playingMeta?.id) == true) {
+                                    if (com.mochyy.mochymusic.utils.OfflineMode.isOn && connection?.service?.isSongDownloaded(playingMeta?.id) == true) {
                                         com.mochyy.mochymusic.ui.component.TopToaster.show(
                                             context.getString(R.string.verse_playing_downloaded_copy),
                                         )
@@ -1571,7 +1571,7 @@ internal fun BitChordPlayerStyle(
                             onBadgeClick = { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) },
                             onBadgeLongClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (connection?.service?.isSongDownloaded(playingMeta?.id) == true) {
+                                if (com.mochyy.mochymusic.utils.OfflineMode.isOn && connection?.service?.isSongDownloaded(playingMeta?.id) == true) {
                                     com.mochyy.mochymusic.ui.component.TopToaster.show(
                                         context.getString(R.string.verse_playing_downloaded_copy),
                                     )

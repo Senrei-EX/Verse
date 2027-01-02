@@ -115,6 +115,26 @@ fun ForceProviderSheet(currentProviderId: String?, onDismiss: () -> Unit) {
                         Text(stringResource(android.R.string.cancel))
                     }
                 }
+                val currentSongId = remember(currentProviderId) { service.player.currentMediaItem?.mediaId }
+                val isForced = remember(currentSongId, currentProviderId) { service.isForcedOverride(currentSongId) }
+                val hasOfflineCopy by androidx.compose.runtime.produceState(initialValue = false, currentSongId, currentProviderId) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { service.hasOfflineCopy(currentSongId) }
+                }
+                if (hasOfflineCopy && isForced && currentSongId != null) {
+                    ProviderChoiceRow(
+                        providerId = com.mochyy.mochymusic.playback.PlayingFrom.Downloads,
+                        name = "Downloaded / Local copy",
+                        isCurrent = false,
+                        busy = false,
+                        options = emptyList(),
+                        selectedOption = null,
+                        onPick = {
+                            service.revertToOfflineCopy(currentSongId)
+                            close()
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (providers.isEmpty()) {
                     Box(
                         modifier = Modifier

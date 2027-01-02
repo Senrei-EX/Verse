@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.constants.AutoExportDownloadsKey
 import com.mochyy.mochymusic.constants.AutoExportFolderLayoutKey
 import com.mochyy.mochymusic.constants.AutoExportQualityFilterKey
+import com.mochyy.mochymusic.constants.LocalMusicSourceEnabledKey
+import com.mochyy.mochymusic.constants.LocalMusicSourceQualityKey
 import com.mochyy.mochymusic.constants.BitChordBackdropModeKey
 import com.mochyy.mochymusic.constants.BitChordCoverModeKey
 import com.mochyy.mochymusic.constants.BitChordDoubleTapActionKey
@@ -49,6 +51,7 @@ object VerseSettingsBackup {
         OfflineModeKey,
         InfiniteQueueKey,
         VerseSmartQueueKey,
+        LocalMusicSourceEnabledKey,
     )
 
     private val stringKeys = listOf(
@@ -63,6 +66,7 @@ object VerseSettingsBackup {
         BitChordBadgeStyleKey,
         AutoExportQualityFilterKey,
         AutoExportFolderLayoutKey,
+        LocalMusicSourceQualityKey,
     )
 
     suspend fun exportToUri(context: Context, uri: Uri): Result = withContext(Dispatchers.IO) {

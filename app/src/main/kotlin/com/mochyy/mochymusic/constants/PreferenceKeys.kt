@@ -1625,3 +1625,9 @@ enum class AutoExportQualityFilter { ALL, LOSSLESS_ONLY }
 enum class AutoExportFolderLayout { FLAT, BY_ARTIST, BY_PLAYLIST }
 val AutoExportQualityFilterKey = stringPreferencesKey("autoExportQualityFilter")
 val AutoExportFolderLayoutKey = stringPreferencesKey("autoExportFolderLayout")
+
+// use high-quality local audio files in /Music as priority playback source and offline mapper
+val LocalMusicSourceEnabledKey = booleanPreferencesKey("localMusicSourceEnabled")
+const val LocalMusicSourceEnabledDefault = true
+enum class LocalSourceQualityTier { SMART_HIGH, STRICT_320, LOSSLESS_ONLY }
+val LocalMusicSourceQualityKey = stringPreferencesKey("localMusicSourceQuality")

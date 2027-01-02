@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,10 @@ import com.mochyy.mochymusic.constants.AutoExportFolderLayout
 import com.mochyy.mochymusic.constants.AutoExportFolderLayoutKey
 import com.mochyy.mochymusic.constants.AutoExportQualityFilter
 import com.mochyy.mochymusic.constants.AutoExportQualityFilterKey
+import com.mochyy.mochymusic.constants.LocalMusicSourceEnabledDefault
+import com.mochyy.mochymusic.constants.LocalMusicSourceEnabledKey
+import com.mochyy.mochymusic.constants.LocalMusicSourceQualityKey
+import com.mochyy.mochymusic.constants.LocalSourceQualityTier
 import com.mochyy.mochymusic.constants.MaxSongCacheSizeKey
 import com.mochyy.mochymusic.playback.ExportStep
 import com.mochyy.mochymusic.playback.MoveStep
@@ -78,6 +83,8 @@ fun StorageScreen(navController: NavController, viewModel: StorageViewModel = hi
     val (autoExport, setAutoExport) = rememberPreference(AutoExportDownloadsKey, AutoExportDownloadsDefault)
     var qualityFilter by rememberEnumPreference(AutoExportQualityFilterKey, AutoExportQualityFilter.ALL)
     var folderLayout by rememberEnumPreference(AutoExportFolderLayoutKey, AutoExportFolderLayout.FLAT)
+    val (localSourceOn, setLocalSourceOn) = rememberPreference(LocalMusicSourceEnabledKey, LocalMusicSourceEnabledDefault)
+    var localSourceTier by rememberEnumPreference(LocalMusicSourceQualityKey, LocalSourceQualityTier.SMART_HIGH)
     // the player picked its limit when the app started; a new one only applies from the next start
     val startingLimit = remember { cacheLimit }
 
@@ -120,6 +127,13 @@ fun StorageScreen(navController: NavController, viewModel: StorageViewModel = hi
             onQualityFilterChange = { qualityFilter = it },
             folderLayout = folderLayout,
             onFolderLayoutChange = { folderLayout = it },
+        )
+        Spacer(Modifier.height(10.dp))
+        LocalMusicSourceCard(
+            enabled = localSourceOn,
+            onToggle = setLocalSourceOn,
+            tier = localSourceTier,
+            onTierChange = { localSourceTier = it },
         )
         Spacer(Modifier.height(10.dp))
         PlaceButtons(viewModel, downloadCount = downloads?.size ?: 0)
@@ -523,6 +537,183 @@ private fun AutoExportCard(
                     AutoExportFolderLayout.BY_PLAYLIST -> "Music/Verse/Downloaded/<Playlist>"
                 }
                 Text(pathHint, style = storageText(11f, FontWeight.Medium, StorageMuted, 0f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalMusicSourceCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    tier: LocalSourceQualityTier,
+    onTierChange: (LocalSourceQualityTier) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val menuState = LocalMenuState.current
+    val index = remember(context) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            com.mochyy.mochymusic.playback.LocalMusicSourceEntryPoint::class.java,
+        ).localMusicSourceIndex()
+    }
+    val status by index.status.collectAsState()
+    var hasPermission by remember {
+        mutableStateOf(com.mochyy.mochymusic.importer.DeviceMusicScanner.hasAccess(context))
+    }
+    var pendingAction by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasPermission = granted
+        val act = pendingAction
+        pendingAction = null
+        if (granted) {
+            index.warmUpAsync()
+            if (act == "enable") onToggle(true)
+            else if (act == "map") menuState.showLocalMusicMapSheet(index, tier)
+        } else {
+            com.mochyy.mochymusic.ui.component.TopToaster.show("Audio storage permission is required to scan /Music")
+        }
+    }
+
+    StorageCardColumn(
+        modifier = Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = RemoteFocus,
+            ) {
+                if (!enabled && !hasPermission) {
+                    pendingAction = "enable"
+                    permissionLauncher.launch(com.mochyy.mochymusic.importer.DeviceMusicScanner.permission)
+                } else {
+                    onToggle(!enabled)
+                }
+            },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Local /Music as Source", style = storageText(15f, FontWeight.SemiBold))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Use existing /Music files as priority source & map matching Library tracks offline (±2s strict match).",
+                    style = storageText(12f, FontWeight.Medium, StorageMuted, 0f),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            AppSwitch(
+                checked = enabled,
+                onCheckedChange = { next ->
+                    if (next && !hasPermission) {
+                        pendingAction = "enable"
+                        permissionLauncher.launch(com.mochyy.mochymusic.importer.DeviceMusicScanner.permission)
+                    } else {
+                        onToggle(next)
+                    }
+                },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = when {
+                !hasPermission -> "Permission needed — tap Scan to index /Music"
+                status.scanning -> "Scanning /Music index…"
+                else -> "${status.indexedCount} files indexed · ${status.mappedCount} mapped to Offline"
+            },
+            style = storageText(11.5f, FontWeight.Medium, StorageMuted, 0f),
+        )
+        AnimatedVisibility(
+            visible = enabled,
+            enter = expandVertically(tween(240)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(140)),
+        ) {
+            Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Minimum quality", style = storageText(12f, FontWeight.SemiBold, StorageMuted, 0f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AutoExportChip(
+                            label = "Smart High",
+                            selected = tier == LocalSourceQualityTier.SMART_HIGH,
+                            onClick = { onTierChange(LocalSourceQualityTier.SMART_HIGH) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AutoExportChip(
+                            label = "Strict 320+",
+                            selected = tier == LocalSourceQualityTier.STRICT_320,
+                            onClick = { onTierChange(LocalSourceQualityTier.STRICT_320) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AutoExportChip(
+                            label = "Lossless",
+                            selected = tier == LocalSourceQualityTier.LOSSLESS_ONLY,
+                            onClick = { onTierChange(LocalSourceQualityTier.LOSSLESS_ONLY) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Text(
+                    text = when (tier) {
+                        LocalSourceQualityTier.SMART_HIGH -> "FLAC/WAV/ALAC · M4A/AAC ≥ 250k · MP3 ≥ 310k · OPUS ≥ 160k"
+                        LocalSourceQualityTier.STRICT_320 -> "FLAC/WAV/ALAC · all lossy formats ≥ 310 kbps"
+                        LocalSourceQualityTier.LOSSLESS_ONLY -> "Lossless only (FLAC / WAV / ALAC)"
+                    },
+                    style = storageText(11f, FontWeight.Medium, StorageMuted, 0f),
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .clickable {
+                        if (!hasPermission) {
+                            pendingAction = "map"
+                            permissionLauncher.launch(com.mochyy.mochymusic.importer.DeviceMusicScanner.permission)
+                        } else {
+                            menuState.showLocalMusicMapSheet(index, tier)
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = "Scan & Map /Music",
+                    maxLines = 1,
+                    style = storageText(12.5f, FontWeight.SemiBold, Color.Black, 0f),
+                )
+            }
+            if (status.mappedCount > 0) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable {
+                            menuState.showConfirm(
+                                title = "Unmap all local links?",
+                                message = "This unlinks ${status.mappedCount} mapped songs from Verse's Offline list. Your original files in /Music will NOT be deleted.",
+                                action = "Unmap All",
+                            ) {
+                                scope.launch {
+                                    val count = index.unmapAll()
+                                    com.mochyy.mochymusic.ui.component.TopToaster.show("Unmapped $count song${if (count == 1) "" else "s"}")
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = "Unmap All",
+                        maxLines = 1,
+                        style = storageText(12.5f, FontWeight.SemiBold, Color.White, 0f),
+                    )
+                }
             }
         }
     }

@@ -117,6 +117,7 @@ fun StreamInfoSheet(onDismiss: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     ProviderRow(
                         service = service,
+                        songId = song.id,
                         from = from,
                         onForce = { showForce = true },
                         onSearch = { showProviderSearch = true },
@@ -166,6 +167,7 @@ fun StreamInfoSheet(onDismiss: () -> Unit) {
 @Composable
 private fun ProviderRow(
     service: MusicService,
+    songId: String,
     from: PlayingFrom?,
     onForce: () -> Unit,
     onSearch: () -> Unit,
@@ -176,6 +178,12 @@ private fun ProviderRow(
     val youTubeOn by modules.youTubeEnabled.collectAsState()
     val entries by modules.entries.collectAsState()
     val hasProviders = remember(order, youTubeOn, entries) { order.any { modules.isUsable(it) } }
+    val localMatch = remember(songId, from) { service.localSourceMatchFor(songId) }
+    val isForced = remember(songId, from) { service.isForcedOverride(songId) }
+    val isMapped = remember(songId, from) { service.isMappedLocalSong(songId) }
+    val hasOfflineCopy by produceState(initialValue = false, songId, from) {
+        value = withContext(Dispatchers.IO) { service.hasOfflineCopy(songId) }
+    }
 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         if (from == null) {
@@ -228,6 +236,20 @@ private fun ProviderRow(
                     }
                 }
             }
+            if (localMatch != null && !isForced) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = listOfNotNull(
+                        localMatch.relativePath.trimEnd('/').takeIf { it.isNotBlank() },
+                        localMatch.displayName,
+                    ).joinToString("/"),
+                    color = Color.White.copy(alpha = 0.56f),
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(10.dp))
             // side by side when they fit, wrapping cleanly when they don't
             FlowRow(
@@ -248,12 +270,29 @@ private fun ProviderRow(
                         onClick = { runCatching { uriHandler.openUri(com.mochyy.mochymusic.module.monochrome.MonochromeModule.DonateUrl) } },
                     )
                 }
-                if (from.providerId != PlayingFrom.Downloads && (hasProviders || from.providerId != PlayingFrom.Device)) {
+                if (!com.mochyy.mochymusic.utils.OfflineMode.isOn && hasProviders) {
                     InfoPill(text = stringResource(R.string.pc_info_force_change), filled = true, onClick = onForce)
                     InfoCircleIconButton(
                         iconRes = R.drawable.search_outline,
                         contentDescription = stringResource(R.string.pc_provider_search_title),
                         onClick = onSearch,
+                    )
+                }
+                if (isForced && hasOfflineCopy) {
+                    InfoPill(
+                        text = "Back to Offline",
+                        filled = false,
+                        onClick = { service.revertToOfflineCopy(songId) },
+                    )
+                }
+                if ((localMatch != null || isMapped) && !isForced) {
+                    InfoPill(
+                        text = "Wrong local file",
+                        filled = false,
+                        onClick = {
+                            service.unmatchLocalSource(songId)
+                            com.mochyy.mochymusic.ui.component.TopToaster.show("Local match removed — switching to stream")
+                        },
                     )
                 }
             }

@@ -2,6 +2,22 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.1.0] — Animus
+
+### Local `/Music` Library as Priority Source
+- **Pre-indexed `MediaStore` delta engine**: added `LocalMusicSourceIndex` to index eligible audio files across `/Music` and mounted SD cards (excluding `Music/Verse/Downloaded`) in the background with cached delta metadata and `O(1)` non-blocking lookup at playback time.
+- **Strict 4-rule matching**: requires exact normalized title, matching version tags (`live`, `remix`, `acoustic`, `instrumental`, `karaoke`, `slowed`, `sped up`, `demo`, `cover`, etc.), artist overlap, and strict **`±2s` duration tolerance**.
+- **Configurable quality tiers** in **Settings → Storage**:
+  - **Smart High** *(default)*: Lossless (`FLAC / WAV / ALAC`), `M4A / AAC ≥ 250 kbps`, `MP3 ≥ 310 kbps`, `OPUS / OGG ≥ 160 kbps`.
+  - **Strict 320+**: Lossless + all lossy formats `≥ 310 kbps`.
+  - **Lossless Only**: `FLAC / WAV / ALAC`.
+- **Scan & Map `/Music` → Offline**: added a reviewable checklist sheet to link matching Library tracks directly to existing `/Music` files with zero file duplication, plus **Unmap All** (only unlinks inside Verse — never deletes files on disk).
+
+### Temporary Change Source for Downloaded & Mapped Tracks
+- **Offline-first with online flexibility**: downloaded and locally mapped tracks continue to play straight from disk by default, while allowing temporary session-only **Change Source** / **Search Provider** overrides (and audio badge long-press rotation) while online so you can test other formats such as FLAC.
+- **Easy revert & mismatch recovery**: added **Back to Offline** pills in *Stream Info* and *Force Provider*, plus a 1-tap **Wrong local file** button in *Stream Info* that permanently unmatches/ignores a mis-matched track and switches immediately back to streaming.
+- **Settings backup support**: included Local Source preferences in `VerseSettingsBackup` JSON export/import.
+
 ## [v2.0.3] — Animus
 
 ### 120Hz Motion & Display-Corner Swipe-Down
