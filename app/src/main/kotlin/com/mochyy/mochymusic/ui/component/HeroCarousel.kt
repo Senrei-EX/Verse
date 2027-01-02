@@ -133,6 +133,7 @@ import com.mochyy.mochymusic.ui.utils.resize
 import com.mochyy.mochymusic.ui.utils.isLandscapeWindow
 import com.mochyy.mochymusic.ui.utils.isTvLayout
 import com.mochyy.mochymusic.ui.utils.isWideLayout
+import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.viewmodels.DailyDiscoverItem
 import com.mochyy.mochymusic.module.catalog.AlbumItem
@@ -443,7 +444,7 @@ class OfflineReadyHeroItem(
 /** Spotlight card for the user's top artist with a sharp photo. */
 data class ArtistSpotlightHeroItem(
     val artistId: String,
-    val artistName: String,
+    override val artistName: String,
     override val thumbnailUrl: String?,
 ) : HeroCarouselItem {
     override fun label(isPlaying: Boolean): HeroLabel = HeroLabel("", textRes = R.string.verse_hero_artist_eyebrow)
@@ -451,7 +452,6 @@ data class ArtistSpotlightHeroItem(
     override val subText: String = ""
     override val mediaId: String? = null
     override val songTitle: String? = null
-    override val artistName: String? = artistName
     override val albumTitle: String? = null
     override val opensPage: Boolean = true
     override fun onPlay(playerConnection: PlayerConnection, navController: NavController) {

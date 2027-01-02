@@ -752,7 +752,6 @@ fun HomeScreen(
     val profileImageUrl = profilePicUri
         .takeIf { it.isNotBlank() }
         ?.let { if (it.contains("://")) it else "file://$it" }
-    val profileImageRequest = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(profileImageUrl, sizePx = 128)
         ?: accountImageUrl
     val profileImageRequest = com.mochyy.mochymusic.ui.screens.profile.rememberProfileAvatarModel(profileImageUrl, sizePx = 128)
 
