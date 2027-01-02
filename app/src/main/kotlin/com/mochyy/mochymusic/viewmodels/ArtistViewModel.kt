@@ -31,6 +31,7 @@ import com.mochyy.mochymusic.extensions.filterExplicitAlbums
 import com.mochyy.mochymusic.utils.ArtistHeader
 import com.mochyy.mochymusic.utils.ArtistBannerLook
 import com.mochyy.mochymusic.utils.ArtistPageCache
+import com.mochyy.mochymusic.utils.PersonalListeningSummary
 import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.utils.get
 import com.mochyy.mochymusic.utils.reportException
@@ -119,6 +120,26 @@ class ArtistViewModel @Inject constructor(
             database.artistAlbumsPreview(artistId).map { it.filterExplicitAlbums(hideExplicit) }
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val personalSummary: StateFlow<PersonalListeningSummary> = database
+        .mostPlayedArtists(fromTimeStamp = 0L, limit = 5000, toTimeStamp = Long.MAX_VALUE)
+        .map { artists ->
+            val match = artists.firstOrNull { it.id == artistId }
+            if (match == null) {
+                PersonalListeningSummary()
+            } else {
+                PersonalListeningSummary(
+                    plays = match.songCount,
+                    timeListenedMs = (match.timeListened ?: 0).toLong().coerceAtLeast(0L),
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, PersonalListeningSummary())
+
+    val personalSongPlays: StateFlow<Map<String, Int>> = database
+        .mostPlayedSongsStats(fromTimeStamp = 0L, limit = 5000, toTimeStamp = Long.MAX_VALUE)
+        .map { stats -> stats.associate { it.id to it.songCountListened } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
 
     /** the round photo from YouTube Music, the banner, motion and name logo from Apple Music */
     val header: StateFlow<ArtistHeader?> = combine(_page, libraryArtist, _apple, _canvasMotion) { page, library, apple, canvas ->

@@ -13,10 +13,14 @@ import com.mochyy.mochymusic.db.MusicDatabase
 import com.mochyy.mochymusic.utils.reportException
 import com.mochyy.mochymusic.utils.ArtistImageResolver
 import com.mochyy.mochymusic.utils.ArtistPageCache
+import com.mochyy.mochymusic.utils.PersonalListeningSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,6 +40,35 @@ constructor(
         database
             .albumWithSongs(albumId)
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val allSongStats = database
+        .mostPlayedSongsStats(fromTimeStamp = 0L, limit = 5000, toTimeStamp = Long.MAX_VALUE)
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val personalSongPlays: StateFlow<Map<String, Int>> = allSongStats
+        .map { stats -> stats.associate { it.id to it.songCountListened } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
+
+    val personalSummary: StateFlow<PersonalListeningSummary> = combine(
+        albumWithSongs,
+        allSongStats,
+        database.mostPlayedAlbums(fromTimeStamp = 0L, limit = 5000, toTimeStamp = Long.MAX_VALUE),
+    ) { album, songStats, albums ->
+        val songIds = album?.songs?.map { it.id }?.toSet().orEmpty()
+        if (songIds.isNotEmpty()) {
+            val matched = songStats.filter { it.id in songIds }
+            val totalPlays = matched.sumOf { it.songCountListened }
+            val totalTimeMs = matched.sumOf { (it.timeListened ?: 0L).coerceAtLeast(0L) }
+            if (totalPlays > 0) {
+                return@combine PersonalListeningSummary(plays = totalPlays, timeListenedMs = totalTimeMs)
+            }
+        }
+        val fallback = albums.firstOrNull { it.id == albumId }
+        PersonalListeningSummary(
+            plays = (fallback?.songCountListened ?: 0).coerceAtLeast(0),
+            timeListenedMs = (fallback?.timeListened ?: 0L).coerceAtLeast(0L),
+        )
+    }.stateIn(viewModelScope, SharingStarted.Lazily, PersonalListeningSummary())
     var otherVersions = MutableStateFlow<List<AlbumItem>>(emptyList())
     var releasesForYou = MutableStateFlow<List<AlbumItem>>(emptyList())
     var description = MutableStateFlow<String?>(null)

@@ -2,6 +2,16 @@
 
 All notable changes to **Verse** (`com.senrei.verse`) are documented here. Series `1.x` carries codename **Abstergo**; series `2.x` carries codename **Animus**.
 
+## [v2.0.1] — Animus
+
+### Media Notification
+- **Rounded Repeat & Shuffle icons**: replaced the solid-square Material `*_on` notification glyphs with organic rounded-stroke transparent vectors matching the Verse player (`repeat.xml` / `FlagshipTransport`), with muted opacity when off and a crisp active dot indicator when enabled (`Repeat Off / All / One`, `Shuffle Off / On`).
+
+### Artist & Album Pages
+- **Separated Global (YouTube) & Personal (Local) listening stats**: kept public YouTube metadata (`monthly listeners`, `subscribers`, release details) cleanly separated from the user's offline Room DB listening history.
+- **Session-cached YouTube global plays**: lazily fetches and caches YouTube `viewCount` via `CatalogBackend.getMediaInfo` for Artist Top Songs and Album tracks (e.g. `45.2M plays`), with safe concurrency and offline skip.
+- **Dedicated Personal Listening Strip & track badges**: shows a frosted ambient-glass *Your listening* / *You played this* strip (with local headphones icon, play count, listening duration, and `Local` pill) plus compact `×` play count badges on played tracks — automatically hidden when unplayed (`0 plays`).
+
 ## [v2.0.0] — Animus
 
 > Introduces codename **Animus** for the `2.x` release series, unifying Verse's Home, Profile, Hub, Settings, and Module Manager experience alongside playback and download fixes.

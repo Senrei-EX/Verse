@@ -1632,6 +1632,8 @@ fun PlaylistTrackRow(
     /** Optional like action; hidden when a selection-mode trailing control is present. */
     liked: Boolean? = null,
     onLikeClick: (() -> Unit)? = null,
+    /** Optional compact badge (e.g. personal play count) shown before the like button. */
+    badge: (@Composable () -> Unit)? = null,
 ) {
     // only allocate selection animatable and coroutine scope once a row is actually selected
     var everSelected by remember { mutableStateOf(selected) }
@@ -1700,6 +1702,9 @@ fun PlaylistTrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (trailing == null && badge != null) {
+            badge()
         }
         if (trailing == null && liked != null && onLikeClick != null) {
             Box(

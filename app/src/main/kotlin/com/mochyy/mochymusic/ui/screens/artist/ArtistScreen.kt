@@ -103,6 +103,8 @@ import com.mochyy.mochymusic.ui.component.HomeVideoCard
 import com.mochyy.mochymusic.ui.component.LocalMenuState
 import com.mochyy.mochymusic.ui.component.detail.FeaturedArtistUi
 import com.mochyy.mochymusic.ui.component.detail.FeaturedArtistsRow
+import com.mochyy.mochymusic.ui.component.detail.PersonalListeningStrip
+import com.mochyy.mochymusic.ui.component.detail.PersonalPlayBadge
 import com.mochyy.mochymusic.ui.component.detail.PlaylistInset
 import com.mochyy.mochymusic.ui.component.detail.PlaylistStatsStyle
 import com.mochyy.mochymusic.ui.component.detail.PlaylistTrackBones
@@ -125,6 +127,9 @@ import com.mochyy.mochymusic.ui.utils.backToMain
 import com.mochyy.mochymusic.ui.utils.pulledDown
 import com.mochyy.mochymusic.ui.utils.resize
 import com.mochyy.mochymusic.utils.ArtistVideos
+import com.mochyy.mochymusic.utils.GlobalPlayCountCache
+import com.mochyy.mochymusic.utils.formatGlobalPlays
+import com.mochyy.mochymusic.utils.formatListeningDuration
 import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberDataSaverActive
 import com.mochyy.mochymusic.utils.rememberPreference
@@ -196,6 +201,9 @@ fun ArtistScreen(
     val libraryArtist by viewModel.libraryArtist.collectAsState()
     val librarySongs by viewModel.librarySongs.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
+    val personalSummary by viewModel.personalSummary.collectAsState()
+    val personalSongPlays by viewModel.personalSongPlays.collectAsState()
+    val globalPlayCounts by GlobalPlayCountCache.counts.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val showArtistDescription by rememberPreference(key = ShowArtistDescriptionKey, defaultValue = true)
@@ -210,6 +218,16 @@ fun ArtistScreen(
     val photo = page?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
     val appleStill = apple?.previewFrameUrl?.let { appleArtworkUrl(it, 1200, 1200) }
     val shelves = remember(page) { page?.let { ArtistShelves(it.sections) } }
+    LaunchedEffect(shelves?.topSongs) {
+        val topSongIds = shelves?.topSongs?.items
+            ?.filterIsInstance<SongItem>()
+            ?.map { it.id }
+            ?.distinct()
+            .orEmpty()
+        if (topSongIds.isNotEmpty()) {
+            GlobalPlayCountCache.prefetch(topSongIds, maxCount = 10)
+        }
+    }
     val showsBio by viewModel.showsBio.collectAsState()
     val bio = if (!showsBio) null else page?.description?.takeIf { it.isNotBlank() } ?: apple?.bio?.takeIf { it.isNotBlank() }
     val isLocalArtist = libraryArtist?.artist?.isLocal == true
@@ -421,6 +439,15 @@ fun ArtistScreen(
                                 onLike = viewModel::toggleLike,
                                 onSubscribe = viewModel::toggleSubscribe,
                             )
+                            if (personalSummary.plays > 0) {
+                                val playLabel = if (personalSummary.plays == 1) "1 play" else "${personalSummary.plays} plays"
+                                val durationText = formatListeningDuration(personalSummary.timeListenedMs)
+                                Spacer(Modifier.height(14.dp))
+                                PersonalListeningStrip(
+                                    title = "Your listening",
+                                    subtitle = listOfNotNull(playLabel, durationText.ifBlank { null }).joinToString(" · "),
+                                )
+                            }
                         }
                         }
                     }
@@ -487,6 +514,8 @@ fun ArtistScreen(
                             isPlaying = isPlayingNow,
                             artistName = name,
                             revealSeen = revealSeen,
+                            globalPlayCounts = globalPlayCounts,
+                            personalSongPlays = personalSongPlays,
                             onOpenMore = ::openMore,
                             onOpen = ::openItem,
                             onMenu = ::showItemMenu,
@@ -527,6 +556,7 @@ fun ArtistScreen(
                             artistName = name,
                             mediaMetadataId = playingSongId,
                             isPlaying = isPlayingNow,
+                            personalSongPlays = personalSongPlays,
                             onSongsTitle = { navController.navigate("artist/${viewModel.artistId}/songs") },
                             onAlbumsTitle = { navController.navigate("artist/${viewModel.artistId}/albums") },
                             onPlay = { index ->
@@ -601,6 +631,8 @@ private fun LazyListScope.artistShelves(
     isPlaying: () -> Boolean,
     artistName: String,
     revealSeen: com.mochyy.mochymusic.ui.component.RevealSeenState,
+    globalPlayCounts: Map<String, Int>,
+    personalSongPlays: Map<String, Int>,
     onOpenMore: (BrowseEndpoint?) -> Unit,
     onOpen: (CatalogItem) -> Unit,
     onMenu: (CatalogItem) -> Unit,
@@ -640,17 +672,28 @@ private fun LazyListScope.artistShelves(
                     .revealOnAppear(key = "top_songs", seenState = revealSeen),
             ) {
                 itemsIndexed(items = songs, key = { _, song -> song.id }) { _, song ->
+                    val globalPlays = globalPlayCounts[song.id]
+                    val personalPlays = personalSongPlays[song.id] ?: 0
+                    val baseSub = song.album?.name ?: song.artists.joinToString { it.name }
+                    val subtitle = if (globalPlays != null && globalPlays > 0) {
+                        "$baseSub · ${formatGlobalPlays(globalPlays)}"
+                    } else {
+                        baseSub
+                    }
                     Box(modifier = Modifier.width(columnWidth)) {
                         HomeTrackRow(
                             thumbnailUrl = song.thumbnail,
                             songId = song.id,
                             title = song.title,
-                            subtitle = song.album?.name ?: song.artists.joinToString { it.name },
+                            subtitle = subtitle,
                             isActive = song.id == mediaMetadataId(),
                             isPlaying = isPlaying,
                             onClick = { onPlaySong(song) },
                             onLongClick = { onMenu(song) },
                             onMoreClick = { onMenu(song) },
+                            trailing = if (personalPlays > 0) {
+                                { PersonalPlayBadge(plays = personalPlays, modifier = Modifier.padding(end = 6.dp)) }
+                            } else null,
                         )
                     }
                 }
@@ -873,6 +916,7 @@ private fun LazyListScope.librarySection(
     artistName: String,
     mediaMetadataId: () -> String?,
     isPlaying: () -> Boolean,
+    personalSongPlays: Map<String, Int>,
     onSongsTitle: () -> Unit,
     onAlbumsTitle: () -> Unit,
     onPlay: (Int) -> Unit,
@@ -888,6 +932,7 @@ private fun LazyListScope.librarySection(
         )
     }
     items(items = songs.take(5).withIndex().toList(), key = { "library_${it.value.id}" }, contentType = { "track" }) { (index, song) ->
+        val personalPlays = personalSongPlays[song.id] ?: 0
         PlaylistTrackRow(
             thumbnailUrl = song.song.thumbnailUrl,
             songId = song.id,
@@ -902,6 +947,9 @@ private fun LazyListScope.librarySection(
             onClick = { onPlay(index) },
             onLongClick = { onSongMenu(song) },
             onMenuClick = { onSongMenu(song) },
+            badge = if (personalPlays > 0) {
+                { PersonalPlayBadge(plays = personalPlays, modifier = Modifier.padding(end = 4.dp)) }
+            } else null,
         )
     }
     if (albums.isNotEmpty()) {

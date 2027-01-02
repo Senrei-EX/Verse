@@ -33,8 +33,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.senrei.verse"
         minSdk = 24
         targetSdk = 37
-        versionCode = 21
-        versionName = "2.0.0"
+        versionCode = 22
+        versionName = "2.0.1"
         buildConfigField("String", "VERSION_CODENAME", "\"Animus\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

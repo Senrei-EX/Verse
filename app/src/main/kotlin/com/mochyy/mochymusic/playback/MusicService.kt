@@ -2537,10 +2537,9 @@ class MusicService :
                         ),
                     ).setIconResId(
                         when (player.repeatMode) {
-                            // The player artwork is 95 x 77 dp; notifications need a 24 dp icon.
-                            REPEAT_MODE_OFF -> R.drawable.notification_repeat
-                            REPEAT_MODE_ONE -> R.drawable.repeat_one_on
-                            REPEAT_MODE_ALL -> R.drawable.repeat_on
+                            REPEAT_MODE_OFF -> R.drawable.ic_notif_repeat_off
+                            REPEAT_MODE_ONE -> R.drawable.ic_notif_repeat_one
+                            REPEAT_MODE_ALL -> R.drawable.ic_notif_repeat_all
                             else -> throw IllegalStateException()
                         },
                     ).setSessionCommand(CommandToggleRepeatMode)
@@ -2549,7 +2548,7 @@ class MusicService :
                 CommandButton
                     .Builder()
                     .setDisplayName(getString(if (player.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
-                    .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
+                    .setIconResId(if (player.shuffleModeEnabled) R.drawable.ic_notif_shuffle_on else R.drawable.ic_notif_shuffle_off)
                     .setSessionCommand(CommandToggleShuffle)
                     .setSlots(CommandButton.SLOT_OVERFLOW)
                     .build(),

@@ -71,6 +71,8 @@ import com.mochyy.mochymusic.ui.component.LocalMenuState
 import com.mochyy.mochymusic.ui.component.SongSwipeBox
 import com.mochyy.mochymusic.ui.component.detail.CreatorUi
 import com.mochyy.mochymusic.ui.component.detail.FeaturedArtistsRow
+import com.mochyy.mochymusic.ui.component.detail.PersonalListeningStrip
+import com.mochyy.mochymusic.ui.component.detail.PersonalPlayBadge
 import com.mochyy.mochymusic.ui.component.detail.PlaylistDetailScaffold
 import com.mochyy.mochymusic.ui.component.detail.PlaylistEndOfLine
 import com.mochyy.mochymusic.ui.component.detail.PlaylistHeader
@@ -94,6 +96,9 @@ import com.mochyy.mochymusic.ui.menu.SongMenu
 import com.mochyy.mochymusic.ui.menu.YouTubeAlbumMenu
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.utils.backToMain
+import com.mochyy.mochymusic.utils.GlobalPlayCountCache
+import com.mochyy.mochymusic.utils.formatGlobalPlays
+import com.mochyy.mochymusic.utils.formatListeningDuration
 import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.viewmodels.AlbumViewModel
@@ -123,6 +128,9 @@ fun AlbumScreen(
     val moreByArtist by viewModel.moreByArtist.collectAsState()
     val description by viewModel.description.collectAsState()
     val loadFailed by viewModel.loadFailed.collectAsState()
+    val personalSummary by viewModel.personalSummary.collectAsState()
+    val personalSongPlays by viewModel.personalSongPlays.collectAsState()
+    val globalPlayCounts by GlobalPlayCountCache.counts.collectAsState()
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val hideVideoSongs by rememberPreference(key = HideVideoSongsKey, defaultValue = false)
 
@@ -131,6 +139,17 @@ fun AlbumScreen(
         if (hideExplicit) songs = songs.filter { !it.song.explicit }
         if (hideVideoSongs) songs = songs.filter { !it.song.isVideo }
         songs
+    }
+    LaunchedEffect(filteredSongs) {
+        val ytIds = filteredSongs
+            .asSequence()
+            .filter { !it.song.isLocal }
+            .map { it.id }
+            .take(15)
+            .toList()
+        if (ytIds.isNotEmpty()) {
+            GlobalPlayCountCache.prefetch(ytIds, maxCount = 15)
+        }
     }
 
     // the album's own song search, from the round button beside shuffle
@@ -308,6 +327,17 @@ fun AlbumScreen(
                 isSaved = album.album.bookmarkedAt != null,
                 onSaveClick = { database.query { update(album.album.toggleLike()) } },
                 onCreatorClick = { creator -> creator.artistId?.let { navController.navigate("artist/$it") } },
+                below = if (personalSummary.plays > 0) {
+                    {
+                        val title = if (personalSummary.plays == 1) "You played this 1 time" else "You played this ${personalSummary.plays} times"
+                        val durationText = formatListeningDuration(personalSummary.timeListenedMs)
+                        PersonalListeningStrip(
+                            title = title,
+                            subtitle = listOfNotNull(durationText.ifBlank { null }, "local history").joinToString(" · "),
+                            modifier = Modifier.padding(start = PlaylistInset, end = PlaylistInset, top = 12.dp),
+                        )
+                    }
+                } else null,
             )
         }
 
@@ -321,8 +351,15 @@ fun AlbumScreen(
             val onCheckedChange: (Boolean) -> Unit = {
                 if (it) selection.add(song.id) else selection.remove(song.id)
             }
-            val subtitle = remember(song.id, song.artists, song.song.duration) {
-                "${song.artists.joinToString { it.name }} • ${makeTimeString(song.song.duration * 1000L)}"
+            val globalPlays = globalPlayCounts[song.id]
+            val personalPlays = personalSongPlays[song.id] ?: 0
+            val subtitle = remember(song.id, song.artists, song.song.duration, globalPlays) {
+                val dur = makeTimeString(song.song.duration * 1000L)
+                if (globalPlays != null && globalPlays > 0) {
+                    "$dur · ${formatGlobalPlays(globalPlays)}"
+                } else {
+                    "${song.artists.joinToString { it.name }} • $dur"
+                }
             }
             SongSwipeBox(
                 modifier = Modifier.animateItem(),
@@ -368,6 +405,9 @@ fun AlbumScreen(
                     },
                     selected = inSelectMode && song.id in selection,
                     liked = song.song.liked,
+                    badge = if (!inSelectMode && personalPlays > 0) {
+                        { PersonalPlayBadge(plays = personalPlays, modifier = Modifier.padding(end = 4.dp)) }
+                    } else null,
                     onLikeClick = {
                         val updated = song.song.toggleLike()
                         database.query { update(updated) }
