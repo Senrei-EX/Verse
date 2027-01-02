@@ -66,7 +66,8 @@ Verse is a personal fork licensed under the **GNU General Public License v3.0 ([
 | Project | Role |
 | --- | --- |
 | [**realidkroo/Mochy-Music**](https://github.com/realidkroo/Mochy-Music) | Base application framework, lyrics engine, module system & Flagship player UX (GPL-3.0) |
-| [**TeamBitChord/BitChord**](https://github.com/TeamBitChord/BitChord) | BitChord Now Playing aesthetic, artwork mesh backdrop & vector glyphs (GPL-3.0) |
+| [**TeamBitChord/BitChord**](https://github.com/TeamBitChord/BitChord) | BitChord-inspired Now Playing aesthetic, artwork mesh backdrop & vector glyphs (GPL-3.0) |
+| [**vivizzz007/vivi-music**](https://github.com/vivizzz007/vivi-music) · [**mostafaalagamy/Metrolist**](https://github.com/mostafaalagamy/Metrolist) | Upstream open-source music player foundations (GPL-3.0) |
 | [**LRCLib**](https://github.com/tranxuanthang/lrclib) · [**Better Lyrics**](https://github.com/better-lyrics/api) · [**LyricsPlus**](https://github.com/ibratabian17/LyricsPlus) | Synced lyrics providers |
 | [**AutoEq**](https://autoeq.app) | Equalizer presets database |
 

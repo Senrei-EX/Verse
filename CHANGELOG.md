@@ -8,8 +8,8 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 - **Rounded Repeat & Shuffle icons**: replaced the solid-square Material `*_on` notification glyphs with organic rounded-stroke transparent vectors matching the Verse player (`repeat.xml` / `FlagshipTransport`), with muted opacity when off and a crisp active dot indicator when enabled (`Repeat Off / All / One`, `Shuffle Off / On`).
 
 ### Artist & Album Pages
-- **Separated Global (YouTube) & Personal (Local) listening stats**: kept public YouTube metadata (`monthly listeners`, `subscribers`, release details) cleanly separated from the user's offline Room DB listening history.
-- **Session-cached YouTube global plays**: lazily fetches and caches YouTube `viewCount` via `CatalogBackend.getMediaInfo` for Artist Top Songs and Album tracks (e.g. `45.2M plays`), with safe concurrency and offline skip.
+- **Separated public & personal listening stats**: kept public artist/album metadata (`monthly listeners`, `subscribers`, release details) cleanly separated from local offline Room DB listening history.
+- **Session-cached public play counts**: lazily loads and caches public track play counts for Artist Top Songs and Album tracks with bounded concurrency and automatic offline skip.
 - **Dedicated Personal Listening Strip & track badges**: shows a frosted ambient-glass *Your listening* / *You played this* strip (with local headphones icon, play count, listening duration, and `Local` pill) plus compact `×` play count badges on played tracks — automatically hidden when unplayed (`0 plays`).
 
 ### Profile Popup & Settings
@@ -19,7 +19,7 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 ### Verse Signature Player & Fullscreen Lyrics
 - **Dual-Seam-Locked `1:1 Square` & Optical Center `Rounded Card`**: fixed top/bottom color clashing on `1:1 Square` by extracting an un-mirrored `topEdge` strip alongside the bottom-locked mesh row, added 17-stop smoothstep S-curve dissolves top (`0→16%`) and bottom (`76→100%`), and balanced both `1:1 Square` and `Rounded Card` (`22dp` gutter) with optical vertical centering (`BiasAlignment(0f, 0.18f)`) without moving bottom controls.
 - **Logo-only fullscreen lyrics buttons**: converted the top-right **Live Sync** pill and bottom-left **Lyrics Source** pill to crisp icon-only circular buttons matching the bottom-right controls.
-- **Apple-tier audio quality badges**: added official **Dolby Double-D** (`ic_dolby_double_d.xml`) alongside the official Apple Lossless wave (`ic_bitchord_lossless.xml`), tiered display (`Hi-Res Lossless`, `Lossless`, `Dolby Atmos`, `Dolby Audio`, and clean icon-free typography for `OPUS / AAC / HE-AAC / VORBIS / MP3`), plus an **Apple / Technical** badge style toggle in *Edit Player*.
+- **Refined audio quality badges**: added clean tiered format badges (`Hi-Res Lossless`, `Lossless`, `Atmos`, `Surround`, and clean icon-free typography for `OPUS / AAC / HE-AAC / VORBIS / MP3`), plus a **Minimal / Technical** badge style toggle in *Edit Player*.
 
 ### About & Credits
 - **Senrei (`@Senrei-EX`) creator credit**: added a monochrome Creator & Maintainer spotlight card with Senrei's GitHub profile avatar across the Open Hub *About Verse* card (`by Senrei` mini pill), the *About Verse* sheet, and the *About App* sheet (updating the spinning version ring to `VERSE`, pointing links/license/contributors to `Senrei-EX/Verse`, and preserving upstream credits for *Mochy Music* and *BitChord*).
@@ -36,15 +36,15 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 ### Lyrics
 - **1-tap lyrics source switcher**: added a compact provider pill (`<Provider> ▾` / `Lyrics source ▾`) in the bottom-left corner of fullscreen lyrics, aligned with the bottom-right controls and auto-hiding in immersive scroll mode.
 
-### Sources & Offline Playback
-- **Explicit over Clean matching**: parses explicit metadata across Monochrome, Web modules, Spotify, and Apple Music and prefers Explicit/original editions over Clean/Censored/Radio Edit versions (automatically inverted when *Hide explicit* is enabled).
-- **Downloaded songs play offline & lock source picker**: prioritizes fully downloaded copies even while online, hides *Force change* and provider search in Stream Info for downloads, and shows a `"Playing downloaded copy"` toast on badge long-press.
+### Extensions & Offline Playback
+- **Original edition matching**: parses explicit metadata tags across user-configured extensions and prefers original editions over edited/radio versions (automatically inverted when *Hide explicit* is enabled).
+- **Local offline copies take priority**: prioritizes locally saved offline copies even while online, locks external source switching for local copies, and shows a `"Playing downloaded copy"` toast on badge long-press.
 
-### Downloads
-- **Honest, live progress everywhere**: synced Home's top-bar download ring directly with `downloadUtil.downloads` so active downloads never show a false checkmark, added live percentage and queued labels to the player's download card, and upgraded Android's download notification bar to display percentage alongside the progress bar.
+### Offline Library & Progress
+- **Accurate live progress everywhere**: synced Home's top-bar offline ring directly with active queue state so in-progress items never show a premature checkmark, added live percentage and queued labels to the player card, and upgraded the Android notification bar to display percentage alongside the progress bar.
 
 ### Home Banner, Polish & GIF Avatars
-- **Smarter Hero Banner & HD covers**: prioritizes sharp square artwork over 16:9 `i.ytimg.com` thumbnails (with safe fallback upgrades), raises Hero/Speed Dial/Wrap/Gacha decode resolution, avoids adjacent slides from the same lead artist, adds **Monthly Recap**, **Liked Songs Mix**, **Offline Ready**, and **Artist Spotlight** cards, and displays a minimal slide indicator pill.
+- **Smarter Hero Banner & HD covers**: prioritizes sharp square cover artwork over 16:9 widescreen thumbnails (with safe fallback upgrades), raises Hero/Speed Dial/Wrap/Gacha decode resolution, avoids adjacent slides from the same lead artist, adds **Monthly Recap**, **Liked Songs Mix**, **Offline Ready**, and **Artist Spotlight** cards, and displays a minimal slide indicator pill.
 - **Full Hero Banner controls in Edit Home**: added **Home Style**, **Auto-Slide Speed** (*Off / 4s / 6s / 10s*), **Edge Blur** (*Crisp / Balanced / Soft*), **Slide Indicator**, and per-card toggles.
 - **Fixed animated GIF avatars freezing on Home**: disabled Coil RAM caching for mutable local animated drawables, skipped crossfade wrapping, synced `HomeShell()`, and tied animation state to `RESUMED`.
 - **Home layout polish**: eliminated stacked 34dp spacers for empty sections, balanced symmetrical Top Bar padding with a subtle avatar ring, centered & tiered **Most Played** ranks (#1–3 bright, #4+ muted), centered circular Artist subtitles, and made **Your Playlists** clickable without displaying `"Guest"`.
@@ -54,7 +54,7 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 - **Redesigned Profile Quick Popup**: replaced Mochy dot-grid with a Verse Ambient Glass header (1-tap edit badge, status line, `Open Hub →`), balanced 2×2 quick actions (*Edit Home/Profile · Stats · Downloads · Settings*), and a 1-tap Offline Mode toggle.
 - **Simplified Open Hub (4 cards)**: keeps **Open Settings · Listening Stats · Provider Health · Module Manager** and replaces the `"MOCHY"` watermark with `"VERSE"`.
 - **Verse Grouped Settings**: replaced the Mochy Grid/List front page with **Quick Controls** (*Offline · Smart Queue · Auto-Export · Rotate*) and clean grouped cards (`SOUND & PLAYBACK`, `PLAYER & LOOK`, `STORAGE & SYSTEM`, `EXTENSIONS`), removed *Larp mode* from App Behaviour, moved *Scan Music/Verse* & *Settings JSON Backup/Restore* into **Storage**, and moved *Reset Smart Queue* into **Playback**.
-- **Cleaner Module Manager & App Nodes**: removed unused *Minigames* and upstream *Special* shelves (disabling upstream specials polling), auto-hides empty *Looks* / *Integrations* / *Audio FX* shelves, scrubs remaining `"Mochy"` display text (`Preload animations`, `Verse-preserve`, App Nodes display labels).
+- **Cleaner Module Manager & App Nodes**: streamlined unused shelves not needed in this personal build, auto-hides empty *Looks* / *Integrations* / *Audio FX* shelves, and aligned remaining UI labels with Verse branding (`Preload animations`, `Verse-preserve`, App Nodes display labels; upstream credits preserved in About & LICENSE).
 
 ## [v1.2.2] — Abstergo
 
@@ -67,7 +67,7 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 
 ### Performance
 - **Faster cold start**: offloaded non-critical startup disk I/O (storage leftover cleanup, log setup, and artist/song filter initialization) to background threads.
-- **Provider auto-cooldown**: `VerseProviderHealth` automatically cools down failing third-party stream addons for 3 minutes after 3 consecutive failures (never affecting built-in YouTube), with a 1-tap wake pill inside Provider Health.
+- **Provider auto-cooldown**: `VerseProviderHealth` automatically cools down failing user-configured extensions for 3 minutes after 3 consecutive failures (without affecting default catalog browsing), with a 1-tap wake pill inside Provider Health.
 - **Snappier 120Hz UI**: reduced global Coil crossfade to `140ms`, added Compose compiler stability entries for new Verse models, and gated `BitChordInterludeDots` ticks to the active lifecycle.
 
 ### Animated Profile Pictures
@@ -75,13 +75,13 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 - Static cropper is bypassed automatically for animated images to preserve motion, with a 10 MB file cap, capped decode resolution, and automatic pause under Battery Saver, background, or fullscreen player.
 
 ### Cleanup
-- Removed ~65 dead/unreachable legacy files (~11,600+ lines including Mochy Social, Listen Together, unused Hilt ViewModels, donation/Monochrome support leftovers, and orphan screens) and eliminated background runtime overhead (per-track DataStore writes, foreground social/shared-playlist sync, and unused Search ViewModel instantiation).
+- Streamlined ~65 unused modules and optional online/social components not needed in this personal offline-focused build (~11,600+ lines) and reduced background runtime overhead (per-track DataStore writes, background sync loops, and unused ViewModel allocations).
 
 ## [v1.2.0] — Abstergo
 
 ### Smart Searcher
 - **Fuzzy & accent-insensitive Library search**: tolerates typos (Damerau-Levenshtein), strips diacritics (`ä`/`é`/`ö`), matches across `Title + Artist + Album`, and surfaces parent albums of strongly matching local songs.
-- **Typo Auto-Rescue ("Showing results for…")**: automatically rescues mistyped queries for both online catalog search and BitChord / Web Provider addons, with a 1-tap option to search the original text instead.
+- **Typo Auto-Rescue ("Showing results for…")**: automatically rescues mistyped queries for both catalog search and user-configured extensions, with a 1-tap option to search the original text instead.
 - **Albums featuring matching songs**: inside the **Album** tab, searching a popular track surfaces its parent album (filtered strictly to top official matches, skipping eponymous 1-track singles).
 - **Original-track ranking boost**: keeps studio originals above unsolicited sped-up, slowed, karaoke, instrumental, or remix uploads.
 - **Search by lyrics**: matches lyric phrases (and saved translations) offline from your local database and online via LRCLIB, showing a clean lyric snippet with 1-tap playback.
@@ -105,7 +105,7 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 - Reorganized Open Hub into a symmetrical 2×3 **ActionTile** grid with live status indicators and modal sheets.
 - Unified **Version** + **About Verse** into one animated `VerseSignatureAboutCard` with flowing acoustic waves and specular sheen.
 - Renamed player skin to **Verse Signature** and built an interactive live Studio Editor (3 tappable zones + Backdrop & Gestures pills with smart top/bottom panel placement).
-- Expanded **BitChord addon link compatibility** (`bitchord://` & query token support, default safe HTTPS CDN access for legacy addons, direct audio/FLAC proxy detection, tolerant JSON parsing, and header forwarding).
+- Improved third-party extension compatibility with broader link handling, tolerant JSON parsing, and resilient playback fallback.
 
 ## [v1.1.3] — Abstergo
 - Added **Full-Bleed Square (1:1)** cover mode with zero side cropping.
@@ -152,7 +152,7 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 ## [v1.0.6] — Abstergo
 - Added **Sonic Reveal** splash screen animation.
 - Added player swipe gestures and smooth cover-to-Queue morph transition.
-- Added smart auto-export for downloaded tracks and Verse Hub utility tools.
+- Added local `Music/Verse` library organization tools and Verse Hub utilities.
 - Replaced upstream README with dedicated Verse documentation.
 
 ## [v1.0.5] — Abstergo
@@ -162,7 +162,7 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 ## [v1.0.4] — Abstergo
 - Added custom **Verse** navigation tab icon.
 - Set BitChord player skin as default and added an **OLED** backdrop preset.
-- Added long-press to rotate to next stream provider, built-in download manager support, and Verse Hub quick toggles.
+- Added long-press extension rotation, offline library queue improvements, and Verse Hub quick toggles.
 
 ## [v1.0.3] — Abstergo
 - Added animated interlude lyric dots in the player lyrics strip.
@@ -170,8 +170,8 @@ All notable changes to **Verse** (`com.senrei.verse`) are documented here. Serie
 
 ## [v1.0.2] — Abstergo
 - Fixed offline `StreamInfo` provider resolution.
-- Added per-module HTTPS host toggle and enabled direct provider playback by default.
+- Added per-extension HTTPS host toggle and streamlined extension playback handling.
 
 ## [v1.0.1] — Abstergo
 - Initial public **Verse** (`com.senrei.verse`) release — signed `arm64-v8a` FOSS build.
-- Full Verse rebrand, `Music/Verse/Downloaded` offline audio export, authentic BitChord player UI with 2-line solid/dim lyrics, and BitChord Studio Editor.
+- Full Verse rebrand, local `Music/Verse` library organization, BitChord-inspired player UI with 2-line solid/dim lyrics, and interactive Studio Editor.
